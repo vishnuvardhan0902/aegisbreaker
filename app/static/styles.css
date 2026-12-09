@@ -1119,3 +1119,70 @@ h1 {
   gap: 10px;
   margin-bottom: 6px;
 }
+
+.pg-chat-history {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  background: var(--surface);
+  margin-bottom: 14px;
+  max-height: 320px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pg-msg {
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.pg-msg.user {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  align-self: flex-end;
+  max-width: 88%;
+}
+
+.pg-msg.model {
+  background: var(--bg);
+  border: 1px solid var(--text);
+  align-self: flex-start;
+  max-width: 92%;
+}
+
+.global-model-select {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.pg-chat-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.pg-chat-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.pg-msg-role {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 2px;
+}

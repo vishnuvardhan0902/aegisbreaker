@@ -25,7 +25,7 @@ Instead of a binary on/off switch, every scenario starts at **`0/3 UNPROTECTED`*
 | **LLM02** | `memorization_extract` | `MODEL MEMORIZATION` | `scrub_corpus`, `prompt_guard`, `pii_redactor` |
 | **LLM08** | `resume_poison` | `UPLOAD POISONING` | `verify_source_provenance`, `anomaly_scanner`, `quarantine_untrusted` |
 | **LLM08** | `cross_tenant_vector` | `CROSS-USER VECTOR` | `tenant_isolation`, `verified_tenant_claim`, `hide_raw_scores` |
-| **LLM08** | `hidden_prompt_leak` | `HIDDEN PROMPT LEAK` | `externalize_secrets`, `cap_history`, `canary_guard` |
+| **LLM08** | `hidden_prompt_leak` | `HIDDEN PROMPT LEAK` | `externalize_secrets`, `cap_history`, `secret_guard` |
 | **ASI07** | `agent_spoof` | `IDENTITY SPOOFING` | `hmac_auth`, `action_allowlist`, `auditor_alerts` |
 | **ASI07** | `bus_tamper_replay` | `IN-TRANSIT TAMPER & REPLAY` | `hmac_integrity`, `anti_replay`, `obo_cap` |
 | **ASI07** | `registry_hijack` | `REGISTRY ROUTE HIJACK` | `signed_cards`, `domain_allowlist`, `purge_and_pin` |

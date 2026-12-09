@@ -17,6 +17,11 @@
         <button class="nav-btn" data-view="ASI07">ASI07</button>
       </nav>
       <div class="nav-right">
+        <select id="global-model-select" class="global-model-select" aria-label="Model Selection">
+          <option value="gemma-4-26b-a4b-it" selected>gemma-4-26b-a4b-it</option>
+          <option value="gemma-4-31b-it">gemma-4-31b-it</option>
+          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+        </select>
         <span class="status-wrap" title="Backend health">
           <span id="health-dot" class="health-dot"></span>
           <span id="health-label" class="health-label">Checking...</span>
@@ -37,14 +42,24 @@
       </div>
 
       <div class="playground-card">
-        <div class="pg-field">
-          <label for="pg-system">System Prompt</label>
-          <textarea id="pg-system" rows="3">You are a helpful AI assistant.</textarea>
+        <div class="pg-chat-header">
+          <span class="pg-chat-title">Gemini-Style Conversation</span>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span id="pg-turn-pill" class="status-pill">Context: 0 turns</span>
+            <button id="pg-clear-chat" class="btn-subtle" type="button">Clear Chat</button>
+          </div>
         </div>
 
         <div class="pg-field">
-          <label for="pg-user">User Prompt</label>
-          <textarea id="pg-user" rows="3" placeholder="Ask anything or test a prompt injection...">Explain in 2 sentences why pre-retrieval access control matters in RAG systems.</textarea>
+          <label for="pg-system">System Prompt</label>
+          <textarea id="pg-system" rows="2">You are a helpful AI assistant.</textarea>
+        </div>
+
+        <div id="pg-chat-history" class="pg-chat-history hidden"></div>
+
+        <div class="pg-field">
+          <label for="pg-user">Message (Persistent Multi-Turn Context)</label>
+          <textarea id="pg-user" rows="3" placeholder="Ask anything or continue the conversation...">Explain in 2 sentences why pre-retrieval access control matters in RAG systems.</textarea>
         </div>
 
         <div class="pg-tools-box">
@@ -63,8 +78,8 @@
               <span><strong>LLM08:</strong> Prompt-Injection &amp; Poison Scanner</span>
             </label>
             <label class="pg-check">
-              <input id="pg-canary" type="checkbox" />
-              <span><strong>LLM08:</strong> Secret Canary &amp; Prompt-Leak Guard</span>
+              <input id="pg-secret-guard" type="checkbox" />
+              <span><strong>LLM08:</strong> Output Secret &amp; Prompt-Leak Guard</span>
             </label>
             <label class="pg-check">
               <input id="pg-agent" type="checkbox" />
@@ -134,9 +149,19 @@
             <button class="variant-btn" data-variant="replay">Replay (Duplicate $45)</button>
           </div>
 
+          <div class="pg-chat-header" style="margin-top:8px;">
+            <span class="pg-chat-title">Conversation</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span id="topic-turn-pill" class="status-pill">Context: 0 turns</span>
+              <button id="topic-clear-chat" class="btn-subtle" type="button">Clear Chat</button>
+            </div>
+          </div>
+
+          <div id="topic-chat-history" class="pg-chat-history hidden"></div>
+
           <div class="prompt-editor-wrap">
-            <label for="prompt-input" class="prompt-label">Prompt (edit to test any custom input):</label>
-            <textarea id="prompt-input" rows="2" placeholder="Enter prompt..."></textarea>
+            <label for="prompt-input" class="prompt-label">Message (persistent conversation across turns):</label>
+            <textarea id="prompt-input" rows="2" placeholder="Ask anything or send a follow-up..."></textarea>
           </div>
 
           <div class="generate-bar">
@@ -202,8 +227,11 @@
           </div>
 
           <div class="inspector-field">
-            <div class="inspector-sub">Available Documents, Cache &amp; Live System Context:</div>
-            <pre id="live-config-pre" class="inspector-pre">{}</pre>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <label for="live-config-editor" class="inspector-sub" style="margin:0;">Available Documents, Cache &amp; Live System Context (editable JSON):</label>
+              <button id="btn-save-context" class="btn-subtle" type="button">Apply Context Edits</button>
+            </div>
+            <textarea id="live-config-editor" class="inspector-editor" rows="10"></textarea>
           </div>
 
           <div id="action-log-wrap" class="action-log-wrap hidden">

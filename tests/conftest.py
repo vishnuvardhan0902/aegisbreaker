@@ -28,6 +28,7 @@ class MockLLMClient:
         system_instruction: str | None = None,
         history: list[dict[str, str]] | None = None,
         temperature: float = 0.2,
+        model_override: str | None = None,
     ) -> tuple[str, str]:
         return _scenario_aware_fallback(prompt, system_instruction), "local-fallback"
 

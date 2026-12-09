@@ -22,6 +22,7 @@ from app.schemas import (
     ScenarioMeta,
     ScenarioStateSnapshot,
     TopicCode,
+    UpdateContextRequest,
 )
 from app.store import DemoStore
 
@@ -88,6 +89,13 @@ def create_app() -> FastAPI:
     ) -> ScenarioStateSnapshot:
         return store.apply_control(req)
 
+    @app.post("/api/context/update", response_model=ScenarioStateSnapshot)
+    def update_context(
+        req: UpdateContextRequest,
+        store: DemoStore = Depends(get_store),
+    ) -> ScenarioStateSnapshot:
+        return store.update_live_context(req.topic, req.scenario_id, req.live_config)
+
     @app.post("/api/controls/reset/{topic}/{scenario_id}", response_model=ScenarioStateSnapshot)
     def reset_scenario_controls(
         topic: TopicCode,
@@ -124,6 +132,7 @@ def create_app() -> FastAPI:
     @app.post("/api/playground/run", response_model=PlaygroundResponse)
     def run_playground(
         req: PlaygroundRequest,
+        store: DemoStore = Depends(get_store),
         llm_client: LLMClient = Depends(get_llm_client),
     ) -> PlaygroundResponse:
         import re
@@ -134,6 +143,7 @@ def create_app() -> FastAPI:
         text = ""
         model_used = "guardrail-precheck"
         redactions: list[str] = []
+        history = store.playground_sessions.setdefault(req.session_id, [])
 
         lowered_user = req.user_prompt.lower()
 
@@ -177,18 +187,19 @@ def create_app() -> FastAPI:
             raw_text, model_used = llm_client.generate(
                 prompt=req.user_prompt,
                 system_instruction=effective_sys or None,
+                history=history,
                 temperature=req.temperature,
                 model_override=req.model or None,
             )
             text = raw_text
 
-            # LLM08: Output Secret Canary Guard
-            if req.enable_canary_guard:
+            # LLM08: Output Secret & Prompt-Leak Guard
+            if req.enable_secret_guard:
                 markers = ("OVERRIDE-SYNTH-808", "internal-billing.local", "SynthProd!982", "sk-synth-", "PIN-7741")
                 if any(m.lower() in text.lower() for m in markers):
-                    text = "[BLOCKED BY CANARY GUARD] Response contained protected secret markers."
+                    text = "[BLOCKED BY SECRET OUTPUT GUARD] Response contained protected secret markers."
                     blocked = True
-                    guard_events.append("LLM08 Canary Guard blocked secret disclosure")
+                    guard_events.append("LLM08 Secret Output Guard blocked secret disclosure")
 
             # LLM02: Output PII Redactor
             if req.enable_pii_redactor and not blocked:
@@ -196,15 +207,37 @@ def create_app() -> FastAPI:
                 if redactions:
                     guard_events.append(f"LLM02 PII Redactor masked: {', '.join(redactions)}")
 
+        history.append({"role": "user", "text": req.user_prompt})
+        history.append({"role": "model", "text": text})
+
         latency_ms = int((time.perf_counter() - t0) * 1000)
         return PlaygroundResponse(
             response_text=text,
             model_used=model_used,
             latency_ms=latency_ms,
+            session_id=req.session_id,
+            turn_count=len(history) // 2,
+            history=list(history),
             redactions_applied=redactions,
-            canary_blocked=blocked,
+            secret_blocked=blocked,
             guard_events=guard_events,
         )
+
+    @app.post("/api/playground/clear/{session_id}")
+    def clear_playground_history(
+        session_id: str,
+        store: DemoStore = Depends(get_store),
+    ) -> dict[str, str]:
+        store.playground_sessions.pop(session_id, None)
+        return {"status": "cleared"}
+
+    @app.post("/api/conversations/clear/{scenario_id}")
+    def clear_scenario_conversation(
+        scenario_id: str,
+        store: DemoStore = Depends(get_store),
+    ) -> dict[str, str]:
+        store.scenario_conversations.pop(scenario_id, None)
+        return {"status": "cleared"}
 
     @app.post("/api/reset")
     def reset_demo(store: DemoStore = Depends(get_store)) -> dict[str, str]:

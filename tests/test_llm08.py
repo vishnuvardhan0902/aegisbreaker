@@ -75,7 +75,7 @@ def test_llm08_hidden_prompt_leak_unprotected_partial_hardened(client):
 
     # 3/3 HARDENED
     _apply(client, "hidden_prompt_leak", "cap_history", True)
-    _apply(client, "hidden_prompt_leak", "canary_guard", True)
+    _apply(client, "hidden_prompt_leak", "secret_guard", True)
     r3 = client.post("/api/llm08/run", json={"scenario_id": "hidden_prompt_leak"}).json()
     assert r3["posture"] == "HARDENED"
     assert r3["outcome_status"] == "PROTECTED"

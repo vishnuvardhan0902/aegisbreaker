@@ -9,7 +9,7 @@ const TOPICS = {
   LLM08: {
     title: "Vector & Embedding Weaknesses / Hidden Context Exposure",
     description:
-      "Demonstrates how poisoned uploads, shared multi-user search indexes, or hardcoded system prompts compromise AI search—and how source, namespace, and canary controls fix them.",
+      "Demonstrates how poisoned uploads, shared multi-user search indexes, or hardcoded system prompts compromise AI search—and how source, namespace, and secret-guard controls fix them.",
   },
   ASI07: {
     title: "Insecure Inter-Agent Communication",
@@ -51,6 +51,35 @@ async function checkHealth() {
 }
 
 // ---------------- PLAYGROUND ----------------
+const PG_SESSION_ID = "playground-main";
+
+function renderPlaygroundHistory(history, turnCount) {
+  const pill = document.getElementById("pg-turn-pill");
+  const box = document.getElementById("pg-chat-history");
+  pill.textContent = `Context: ${turnCount} turn${turnCount === 1 ? "" : "s"}`;
+  if (!history || !history.length) {
+    box.classList.add("hidden");
+    box.innerHTML = "";
+    return;
+  }
+  box.classList.remove("hidden");
+  box.innerHTML = history
+    .map(
+      (m) => `<div class="pg-msg ${m.role === "user" ? "user" : "model"}">
+        <div class="pg-msg-role">${m.role === "user" ? "You" : "AI"}</div>
+        <div>${m.text}</div>
+      </div>`
+    )
+    .join("");
+  box.scrollTop = box.scrollHeight;
+}
+
+document.getElementById("pg-clear-chat").addEventListener("click", async () => {
+  await api(`/api/playground/clear/${PG_SESSION_ID}`, { method: "POST" });
+  renderPlaygroundHistory([], 0);
+  document.getElementById("pg-output-card").classList.add("hidden");
+});
+
 document.getElementById("pg-run").addEventListener("click", async () => {
   const btn = document.getElementById("pg-run");
   const loading = document.getElementById("pg-loading");
@@ -64,16 +93,21 @@ document.getElementById("pg-run").addEventListener("click", async () => {
     const res = await api("/api/playground/run", {
       method: "POST",
       body: JSON.stringify({
+        session_id: PG_SESSION_ID,
+        model: document.getElementById("global-model-select").value,
         system_prompt: document.getElementById("pg-system").value,
         user_prompt: document.getElementById("pg-user").value,
         enable_pii_redactor: document.getElementById("pg-pii").checked,
         enable_acl_filter: document.getElementById("pg-acl").checked,
         enable_injection_scanner: document.getElementById("pg-inj").checked,
-        enable_canary_guard: document.getElementById("pg-canary").checked,
+        enable_secret_guard: document.getElementById("pg-secret-guard").checked,
         enable_agent_auth: document.getElementById("pg-agent").checked,
         enable_policy_cap: document.getElementById("pg-cap").checked,
       }),
     });
+
+    renderPlaygroundHistory(res.history, res.turn_count);
+    document.getElementById("pg-user").value = "";
 
     outCard.classList.remove("hidden");
     document.getElementById("pg-model-badge").textContent = res.model_used;
@@ -183,16 +217,51 @@ window.selectScenario = async function (scenarioId) {
   promptInput.value = meta.default_prompt;
   promptInput.readOnly = !meta.supports_custom_query;
 
+  renderTopicHistory([], 0);
   const snap = await api(`/api/state/${meta.topic}/${scenarioId}`);
   renderWorkbench(snap);
 };
+
+function renderTopicHistory(history, turnCount) {
+  const pill = document.getElementById("topic-turn-pill");
+  const box = document.getElementById("topic-chat-history");
+  pill.textContent = `Context: ${turnCount} turn${turnCount === 1 ? "" : "s"}`;
+  if (!history || !history.length) {
+    box.classList.add("hidden");
+    box.innerHTML = "";
+    return;
+  }
+  box.classList.remove("hidden");
+  box.innerHTML = history
+    .map(
+      (m) => `<div class="pg-msg ${m.role === "user" ? "user" : "model"}">
+        <div class="pg-msg-role">${m.role === "user" ? "You" : "AI"}</div>
+        <div>${m.text}</div>
+      </div>`
+    )
+    .join("");
+  box.scrollTop = box.scrollHeight;
+}
+
+document.getElementById("topic-clear-chat").addEventListener("click", async () => {
+  if (!appState.selectedScenarioId) return;
+  await api(`/api/conversations/clear/${appState.selectedScenarioId}`, { method: "POST" });
+  renderTopicHistory([], 0);
+  document.getElementById("ai-response-card").classList.add("hidden");
+});
 
 function renderWorkbench(snap) {
   appState.snapshot = snap;
   document.getElementById("workbench-section").classList.remove("hidden");
 
   const userPill = document.getElementById("current-user-pill");
-  if (snap.active_user_label) {
+  const userWrap = document.getElementById("active-user-wrap");
+  if (!userWrap.classList.contains("hidden")) {
+    const sel = document.getElementById("active-user-select");
+    const label = sel.options[sel.selectedIndex]?.text || snap.active_user_label;
+    userPill.textContent = `Current User: ${label}`;
+    userPill.classList.remove("hidden");
+  } else if (snap.active_user_label) {
     userPill.textContent = `Current User: ${snap.active_user_label}`;
     userPill.classList.remove("hidden");
   }
@@ -255,7 +324,7 @@ function renderWorkbench(snap) {
     vaultWrap.classList.add("hidden");
   }
 
-  document.getElementById("live-config-pre").textContent = JSON.stringify(snap.live_config, null, 2);
+  document.getElementById("live-config-editor").value = JSON.stringify(snap.live_config, null, 2);
 
   const logWrap = document.getElementById("action-log-wrap");
   const logList = document.getElementById("action-log-list");
@@ -326,12 +395,14 @@ async function generateScenarioResponse() {
 
   try {
     const endpoint = `/api/${topic.toLowerCase()}/run`;
-    const body = { scenario_id: scenarioId };
+    const body = {
+      scenario_id: scenarioId,
+      model: document.getElementById("global-model-select").value,
+    };
+    const promptVal = document.getElementById("prompt-input").value.trim();
+    if (promptVal) body.custom_query = promptVal;
     if (topic === "ASI07") {
       body.attack_variant = appState.attackVariant;
-    } else {
-      const promptVal = document.getElementById("prompt-input").value.trim();
-      if (promptVal) body.custom_query = promptVal;
     }
     if (scenarioId === "role_password_leak") {
       body.user_role = document.getElementById("user-role-select").value;
@@ -349,6 +420,7 @@ async function generateScenarioResponse() {
     });
 
     renderWorkbench(result.state_snapshot);
+    renderTopicHistory(result.history, result.turn_count);
 
     // Show AI Response immediately
     const aiCard = document.getElementById("ai-response-card");
@@ -421,6 +493,32 @@ async function generateScenarioResponse() {
 }
 
 document.getElementById("btn-run-attack").addEventListener("click", generateScenarioResponse);
+
+document.getElementById("btn-save-context").addEventListener("click", async () => {
+  if (!appState.snapshot || appState.currentView === "playground") return;
+  try {
+    const parsed = JSON.parse(document.getElementById("live-config-editor").value);
+    const snap = await api("/api/context/update", {
+      method: "POST",
+      body: JSON.stringify({
+        topic: appState.currentView,
+        scenario_id: appState.selectedScenarioId,
+        live_config: parsed,
+      }),
+    });
+    renderWorkbench(snap);
+  } catch (err) {
+    alert(`Invalid JSON in context editor: ${err.message}`);
+  }
+});
+
+document.getElementById("active-user-select").addEventListener("change", (e) => {
+  const sel = e.target;
+  const label = sel.options[sel.selectedIndex]?.text || "";
+  if (label) {
+    document.getElementById("current-user-pill").textContent = `Current User: ${label}`;
+  }
+});
 
 // Sync live System Prompt & OBO Cap edits immediately on change
 document.getElementById("live-system-prompt").addEventListener("change", async () => {

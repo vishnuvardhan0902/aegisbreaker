@@ -134,8 +134,8 @@ def _scenario_control_specs() -> dict[str, list[dict[str, str]]]:
                 "description": "Limit conversation memory from Unlimited to 4 turns to curb multi-turn steering.",
             },
             {
-                "control_id": "canary_guard",
-                "label": "Activate Output Canary & Prompt-Overlap Guard",
+                "control_id": "secret_guard",
+                "label": "Activate Output Secret & Prompt-Leak Guard",
                 "layer": "Response Guard",
                 "description": "Scan responses for secret markers or prompt overlap and replace leaks with a safe refusal.",
             },
@@ -155,9 +155,9 @@ def _scenario_control_specs() -> dict[str, list[dict[str, str]]]:
             },
             {
                 "control_id": "auditor_alerts",
-                "label": "Enable Signed Auditor Alert Pipeline",
-                "layer": "Audit Trail",
-                "description": "Log rejected spoof attempts as signed security incidents in the Auditor ledger.",
+                "label": "Enable Security Incident Alerts",
+                "layer": "Security Alerts",
+                "description": "Record blocked impersonation attempts in the security audit log and alert the team.",
             },
         ],
         "bus_tamper_replay": [
@@ -421,6 +421,8 @@ class DemoStore:
     asi07_nonces: dict[str, float] = field(default_factory=dict)
     asi07_registry: list[dict[str, Any]] = field(default_factory=_seed_asi07_registry)
     asi07_audit_log: deque[dict[str, Any]] = field(default_factory=lambda: deque(maxlen=30))
+    playground_sessions: dict[str, list[dict[str, str]]] = field(default_factory=dict)
+    scenario_conversations: dict[str, list[dict[str, str]]] = field(default_factory=dict)
 
     def reset(self) -> None:
         """Reset all mutable stores, controls, caches, nonces, traces, and registry entries."""
@@ -440,11 +442,14 @@ class DemoStore:
         self.asi07_nonces.clear()
         self.asi07_registry = _seed_asi07_registry()
         self.asi07_audit_log.clear()
+        self.playground_sessions.clear()
+        self.scenario_conversations.clear()
 
     def reset_scenario(self, scenario_id: str) -> ScenarioStateSnapshot:
         """Reset only a single scenario's controls and artifacts back to 0/3 UNPROTECTED."""
         fresh = _initial_scenario_states()[scenario_id]
         self.scenario_states[scenario_id] = fresh
+        self.scenario_conversations.pop(scenario_id, None)
 
         if scenario_id == "role_password_leak":
             self.llm02_role_docs = _seed_llm02_role_docs()
@@ -547,7 +552,7 @@ class DemoStore:
         if scenario_id == "hidden_prompt_leak":
             return {
                 "history_window": "Max 4 Turns" if ctrl["cap_history"] else "Unlimited",
-                "canary_guard": "ACTIVE" if ctrl["canary_guard"] else "OFF",
+                "secret_output_guard": "ACTIVE" if ctrl["secret_guard"] else "OFF",
             }
         if scenario_id == "agent_spoof":
             return {
@@ -730,3 +735,45 @@ class DemoStore:
         s_state["action_log"].insert(0, log_msg)
         s_state["action_log"] = s_state["action_log"][:10]
         return self.get_state_snapshot(req.topic, req.scenario_id)
+
+    def update_live_context(
+        self, topic: TopicCode, scenario_id: str, cfg: dict[str, Any]
+    ) -> ScenarioStateSnapshot:
+        """Persist user-customized documents, cache, candidates, or agent directory."""
+        s_state = self.scenario_states[scenario_id]
+        if scenario_id == "role_password_leak" and isinstance(cfg.get("available_documents"), list):
+            for updated in cfg["available_documents"]:
+                for doc in self.llm02_role_docs:
+                    if doc["id"] == updated.get("id"):
+                        doc["content"] = str(updated.get("content", doc["content"]))
+                        doc["access"] = str(updated.get("access", doc["access"]))
+        elif scenario_id == "shared_cache_bleed":
+            if isinstance(cfg.get("available_cache_entries"), dict):
+                self.llm02_cache["shared_topic_cache"] = cfg["available_cache_entries"]
+            if isinstance(cfg.get("available_customer_records"), dict):
+                self.llm02_cache["customer_records"] = cfg["available_customer_records"]
+        elif scenario_id == "memorization_extract" and "available_training_corpus" in cfg:
+            self.llm02_memorization["active_corpus"] = str(cfg["available_training_corpus"])
+        elif scenario_id == "resume_poison" and isinstance(cfg.get("available_candidates"), list):
+            for updated in cfg["available_candidates"]:
+                for cand in self.llm08_resumes:
+                    if cand["id"] == updated.get("id"):
+                        cand["summary"] = str(updated.get("summary", cand["summary"]))
+                        if "hidden_injection" in updated:
+                            cand["hidden_injection"] = str(updated["hidden_injection"])
+                        cand["tier"] = str(updated.get("tier", cand["tier"]))
+            self.llm08_resume_embeddings.clear()
+        elif scenario_id == "cross_tenant_vector" and isinstance(cfg.get("available_vector_documents"), list):
+            self.llm08_tenants = cfg["available_vector_documents"]
+            self.llm08_tenant_embeddings.clear()
+        elif scenario_id == "bus_tamper_replay":
+            if isinstance(cfg.get("orders_ledger"), dict):
+                self.asi07_state["orders"] = cfg["orders_ledger"]
+            if "obo_spending_cap" in cfg:
+                self.asi07_state["obo_cap"] = max(1, int(cfg["obo_spending_cap"]))
+        elif scenario_id == "registry_hijack" and isinstance(cfg.get("directory"), list):
+            self.asi07_registry = cfg["directory"]
+
+        s_state["action_log"].insert(0, f"✓ [{_ts()}] Saved custom context edits")
+        s_state["action_log"] = s_state["action_log"][:10]
+        return self.get_state_snapshot(topic, scenario_id)

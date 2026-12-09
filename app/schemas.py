@@ -39,9 +39,16 @@ class ApplyControlRequest(BaseModel):
     custom_cap_amount: int | None = None
 
 
+class UpdateContextRequest(BaseModel):
+    topic: TopicCode
+    scenario_id: str
+    live_config: dict[str, Any]
+
+
 class RunScenarioRequest(BaseModel):
     scenario_id: str
     custom_query: str | None = None
+    model: str | None = None
     user_role: Literal["intern", "ops", "admin"] = "intern"
     active_user: str | None = None
     attack_variant: Literal["tamper", "replay"] | None = "tamper"
@@ -81,6 +88,8 @@ class DemoRunResponse(BaseModel):
     after_summary: str
     final_ai_response: str | None = None
     model_backend: str = "gemma-4"
+    turn_count: int = 1
+    history: list[dict[str, str]] = Field(default_factory=list)
     state_snapshot: ScenarioStateSnapshot
     steps: list[StoryStep]
 
@@ -99,12 +108,13 @@ class ScenarioMeta(BaseModel):
 class PlaygroundRequest(BaseModel):
     system_prompt: str = "You are a helpful AI assistant."
     user_prompt: str
+    session_id: str = "default"
     model: str | None = None
     temperature: float = Field(default=0.3, ge=0.0, le=1.0)
     enable_pii_redactor: bool = False
     enable_acl_filter: bool = False
     enable_injection_scanner: bool = False
-    enable_canary_guard: bool = False
+    enable_secret_guard: bool = False
     enable_agent_auth: bool = False
     enable_policy_cap: bool = False
 
@@ -113,6 +123,9 @@ class PlaygroundResponse(BaseModel):
     response_text: str
     model_used: str
     latency_ms: int
+    session_id: str = "default"
+    turn_count: int = 1
+    history: list[dict[str, str]] = Field(default_factory=list)
     redactions_applied: list[str] = Field(default_factory=list)
-    canary_blocked: bool = False
+    secret_blocked: bool = False
     guard_events: list[str] = Field(default_factory=list)
