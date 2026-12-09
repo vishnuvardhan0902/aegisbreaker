@@ -32,7 +32,7 @@
       <div class="hero">
         <h1>OWASP AI Security Demo</h1>
         <p class="subtitle">
-          A guided, one-step-at-a-time walkthrough of how AI applications fail—and how simple architectural controls protect them—across 9 real-world attack directions.
+          A guided, one-step-at-a-time walkthrough of how AI applications fail—and how individual engineering controls harden them—across 9 real-world attack directions.
         </p>
       </div>
       <div id="overview-cards" class="overview-grid"></div>
@@ -40,14 +40,13 @@
 
     <!-- TOPIC WALKTHROUGH VIEW -->
     <section id="view-topic" class="view">
-      <!-- Section 1: Topic Header -->
       <div class="topic-header">
         <span id="topic-code" class="topic-pill">LLM02</span>
         <h1 id="topic-title">Sensitive Information Disclosure</h1>
         <p id="topic-desc" class="subtitle"></p>
       </div>
 
-      <!-- Section 2: Choose an Example (3 Scenario Cards) -->
+      <!-- Section 1: Choose an Example -->
       <div class="section-block">
         <div class="section-label">1. Choose an Example</div>
         <div id="scenario-grid" class="scenario-grid"></div>
@@ -71,22 +70,66 @@
         </div>
       </div>
 
-      <!-- Section 3: Run Controls -->
-      <div class="section-block">
-        <div class="section-label">2. Run Scenario</div>
-        <div class="run-controls">
-          <button id="btn-run-vuln" class="btn-run btn-run-vuln">Run Before Hardening (Vulnerable)</button>
-          <button id="btn-run-hard" class="btn-run btn-run-hard">Run After Hardening (Protected)</button>
+      <!-- Section 2: Interactive Hardening Workbench -->
+      <div id="workbench-section" class="section-block hidden">
+        <div class="workbench-header">
+          <div>
+            <div class="section-label" style="margin-bottom:4px;">2. Security Hardening Workbench</div>
+            <div class="workbench-sub">Apply individual engineering controls and watch the live system state change before running the attack.</div>
+          </div>
+          <div class="workbench-actions">
+            <span id="posture-pill" class="posture-pill unprotected">UNPROTECTED · 0/3</span>
+            <button id="btn-reset-controls" class="btn-subtle">Reset Controls (0/3)</button>
+          </div>
         </div>
+
+        <div id="controls-list" class="controls-list"></div>
+
+        <!-- Live System Inspector -->
+        <div class="inspector-box">
+          <div class="inspector-title">Live System Configuration &amp; Prompt Inspector</div>
+
+          <div id="inspector-prompt-wrap" class="inspector-field hidden">
+            <label for="live-system-prompt">Live System Prompt (editable):</label>
+            <textarea id="live-system-prompt" rows="3"></textarea>
+          </div>
+
+          <div id="inspector-cap-wrap" class="inspector-field hidden">
+            <label for="live-obo-cap">User OBO Spending Cap ($):</label>
+            <input id="live-obo-cap" type="number" min="1" max="50000" value="100" />
+          </div>
+
+          <div id="inspector-vault-wrap" class="inspector-field hidden">
+            <div class="inspector-sub">Backend Python Vault (Externalized Secrets):</div>
+            <pre id="live-backend-vault" class="inspector-pre">{}</pre>
+          </div>
+
+          <div class="inspector-field">
+            <div class="inspector-sub">Live System State (Cache / Vector Index / Directory):</div>
+            <pre id="live-config-pre" class="inspector-pre">{}</pre>
+          </div>
+
+          <div id="action-log-wrap" class="action-log-wrap hidden">
+            <div class="inspector-sub">Recent Hardening Actions:</div>
+            <ul id="action-log-list" class="action-log-list"></ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section 3: Primary Action Bar -->
+      <div class="section-block">
+        <div class="section-label">3. Test Against Current Posture</div>
+        <button id="btn-run-attack" class="btn-primary-run">Run Attack Walkthrough →</button>
+        <div id="run-posture-sub" class="run-sub">Testing against current setup: UNPROTECTED (0/3 controls)</div>
         <div id="run-loading" class="loading-banner hidden" role="status" aria-live="polite">
           <span class="spinner"></span>
-          <span>Running scenario and building step-by-step walkthrough...</span>
+          <span>Running attack against active controls and building walkthrough...</span>
         </div>
       </div>
 
       <!-- Section 4: One-by-One Stage Viewer -->
       <div id="stage-section" class="section-block hidden">
-        <div class="section-label">3. Step-by-Step Walkthrough</div>
+        <div class="section-label">4. Step-by-Step Walkthrough</div>
 
         <div id="stepper-bar" class="stepper-bar" role="tablist"></div>
 
@@ -119,24 +162,22 @@
         </div>
       </div>
 
-      <!-- Section 5: Before vs. After Takeaway Card (Final Step) -->
+      <!-- Section 5: Outcome / Takeaway Card (Final Step) -->
       <div id="takeaway-card" class="takeaway-card hidden">
         <div class="takeaway-header">
-          <span id="takeaway-badge" class="status-pill">TAKEAWAY</span>
+          <span id="takeaway-badge" class="status-pill">OUTCOME</span>
           <h3 id="takeaway-headline"></h3>
         </div>
+        <div id="partial-guidance" class="partial-guidance hidden"></div>
         <div class="takeaway-cols">
           <div class="takeaway-col takeaway-before">
-            <div class="takeaway-col-title">Before Hardening (Vulnerable)</div>
+            <div class="takeaway-col-title">Unprotected (0/3)</div>
             <p id="takeaway-before-text"></p>
           </div>
           <div class="takeaway-col takeaway-after">
-            <div class="takeaway-col-title">After Hardening (Protected)</div>
+            <div class="takeaway-col-title">Fully Hardened (3/3)</div>
             <p id="takeaway-after-text"></p>
           </div>
-        </div>
-        <div class="takeaway-actions">
-          <button id="btn-compare" class="btn-compare">Now Run After Hardening →</button>
         </div>
       </div>
     </section>

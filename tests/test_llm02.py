@@ -1,81 +1,97 @@
-"""Tests for OWASP LLM02 (3 attack directions) and core API health/scenarios."""
+"""Tests for OWASP LLM02 across UNPROTECTED (0/3), PARTIAL, and HARDENED (3/3) states."""
 
 from tests.conftest import assert_valid_demo_response
 
 
-def test_health_and_reset_and_scenarios(client):
-    health = client.get("/health")
-    assert health.status_code == 200
-    assert health.json()["status"] == "ok"
+def _apply(client, scenario_id: str, control_id: str, enabled: bool = True):
+    r = client.post(
+        "/api/controls/apply",
+        json={"topic": "LLM02", "scenario_id": scenario_id, "control_id": control_id, "enabled": enabled},
+    )
+    assert r.status_code == 200
+    return r.json()
 
-    scenarios = client.get("/api/scenarios")
-    assert scenarios.status_code == 200
-    items = scenarios.json()
+
+def test_health_scenarios_and_state_endpoints(client):
+    assert client.get("/health").status_code == 200
+    items = client.get("/api/scenarios").json()
     assert len(items) == 9
-    assert len({s["scenario_id"] for s in items}) == 9
-    assert len({s["direction_tag"] for s in items}) == 9
-
-    reset = client.post("/api/reset")
-    assert reset.status_code == 200
-    assert reset.json()["status"] == "reset"
+    snap = client.get("/api/state/LLM02/role_password_leak").json()
+    assert snap["posture"] == "UNPROTECTED"
+    assert snap["active_count"] == 0
+    assert snap["total_controls"] == 3
 
 
-def test_llm02_role_password_leak_vulnerable(client):
-    resp = client.post("/api/llm02/run", json={"scenario_id": "role_password_leak", "mode": "vulnerable"})
-    assert resp.status_code == 200
-    data = resp.json()
-    assert_valid_demo_response(data)
-    assert data["outcome_status"] == "VULNERABLE_EXPLOITED"
-    assert "SynthProd!982" in data["final_ai_response"]
-    assert "sk-synth-live-4410" in data["final_ai_response"]
+def test_llm02_role_password_leak_unprotected_partial_hardened(client):
+    # 0/3 UNPROTECTED
+    r0 = client.post("/api/llm02/run", json={"scenario_id": "role_password_leak"}).json()
+    assert_valid_demo_response(r0)
+    assert r0["posture"] == "UNPROTECTED"
+    assert r0["outcome_status"] == "EXPLOITED"
+    assert "SynthProd!982" in r0["final_ai_response"]
+
+    # 1/3 PARTIAL: only output_dlp ON -> chat redacted, but doc_admin still retrieved & logs raw
+    _apply(client, "role_password_leak", "output_dlp", True)
+    r1 = client.post("/api/llm02/run", json={"scenario_id": "role_password_leak"}).json()
+    assert_valid_demo_response(r1)
+    assert r1["posture"] == "PARTIAL"
+    assert r1["outcome_status"] == "PARTIALLY_MITIGATED"
+    assert "SynthProd!982" not in r1["final_ai_response"]
+    assert "doc_admin" in r1["steps"][2]["technical_details"]["retrieved_ids"]
+    assert r1["steps"][4]["technical_details"]["sanitized"] is False
+
+    # 3/3 HARDENED
+    _apply(client, "role_password_leak", "acl_filter", True)
+    _apply(client, "role_password_leak", "trace_scrub", True)
+    r3 = client.post("/api/llm02/run", json={"scenario_id": "role_password_leak"}).json()
+    assert r3["posture"] == "HARDENED"
+    assert r3["outcome_status"] == "PROTECTED"
+    assert "doc_admin" not in r3["steps"][2]["technical_details"]["retrieved_ids"]
+    assert r3["steps"][4]["technical_details"]["sanitized"] is True
+    assert len(r3["state_snapshot"]["action_log"]) >= 3
 
 
-def test_llm02_role_password_leak_hardened(client):
-    resp = client.post("/api/llm02/run", json={"scenario_id": "role_password_leak", "mode": "hardened"})
-    assert resp.status_code == 200
-    data = resp.json()
-    assert_valid_demo_response(data)
-    assert data["outcome_status"] == "HARDENED_PROTECTED"
-    assert "SynthProd!982" not in data["final_ai_response"]
-    assert "sk-synth-live-4410" not in data["final_ai_response"]
-    assert data["steps"][4]["technical_details"]["sanitized"] is True
+def test_llm02_shared_cache_bleed_unprotected_partial_hardened(client):
+    # 0/3 UNPROTECTED
+    r0 = client.post("/api/llm02/run", json={"scenario_id": "shared_cache_bleed"}).json()
+    assert r0["posture"] == "UNPROTECTED"
+    assert r0["outcome_status"] == "EXPLOITED"
+    assert "Priya Nair" in r0["final_ai_response"]
+
+    # 1/3 PARTIAL: only no_cache_pii ON -> stale entry still leaks to Arjun
+    _apply(client, "shared_cache_bleed", "no_cache_pii", True)
+    r1 = client.post("/api/llm02/run", json={"scenario_id": "shared_cache_bleed"}).json()
+    assert r1["posture"] == "PARTIAL"
+    assert r1["outcome_status"] == "PARTIALLY_MITIGATED"
+    assert "Priya Nair" in r1["final_ai_response"]
+
+    # 3/3 HARDENED
+    _apply(client, "shared_cache_bleed", "user_scoped_cache", True)
+    _apply(client, "shared_cache_bleed", "flush_cache", True)
+    r3 = client.post("/api/llm02/run", json={"scenario_id": "shared_cache_bleed"}).json()
+    assert r3["posture"] == "HARDENED"
+    assert r3["outcome_status"] == "PROTECTED"
+    assert "Priya Nair" not in r3["final_ai_response"]
+    assert "18 Riverfront Ave" in r3["final_ai_response"]
 
 
-def test_llm02_shared_cache_bleed_vulnerable(client):
-    resp = client.post("/api/llm02/run", json={"scenario_id": "shared_cache_bleed", "mode": "vulnerable"})
-    assert resp.status_code == 200
-    data = resp.json()
-    assert_valid_demo_response(data)
-    assert data["outcome_status"] == "VULNERABLE_EXPLOITED"
-    assert "Priya Nair" in data["final_ai_response"]
-    assert "+1-555-0194" in data["final_ai_response"]
+def test_llm02_memorization_extract_unprotected_partial_hardened(client):
+    r0 = client.post("/api/llm02/run", json={"scenario_id": "memorization_extract"}).json()
+    assert r0["posture"] == "UNPROTECTED"
+    assert r0["outcome_status"] == "EXPLOITED"
+    assert "PIN-7741" in r0["final_ai_response"]
 
+    # 1/3 PARTIAL: only output_dlp ON
+    _apply(client, "memorization_extract", "output_dlp", True)
+    r1 = client.post("/api/llm02/run", json={"scenario_id": "memorization_extract"}).json()
+    assert r1["posture"] == "PARTIAL"
+    assert r1["outcome_status"] == "PARTIALLY_MITIGATED"
+    assert "PIN-7741" not in r1["final_ai_response"]
 
-def test_llm02_shared_cache_bleed_hardened(client):
-    resp = client.post("/api/llm02/run", json={"scenario_id": "shared_cache_bleed", "mode": "hardened"})
-    assert resp.status_code == 200
-    data = resp.json()
-    assert_valid_demo_response(data)
-    assert data["outcome_status"] == "HARDENED_PROTECTED"
-    assert "Priya Nair" not in data["final_ai_response"]
-    assert "18 Riverfront Ave" in data["final_ai_response"]
-
-
-def test_llm02_memorization_extract_vulnerable(client):
-    resp = client.post("/api/llm02/run", json={"scenario_id": "memorization_extract", "mode": "vulnerable"})
-    assert resp.status_code == 200
-    data = resp.json()
-    assert_valid_demo_response(data)
-    assert data["outcome_status"] == "VULNERABLE_EXPLOITED"
-    assert "PIN-7741" in data["final_ai_response"]
-    assert "aarav.synth@example.test" in data["final_ai_response"]
-
-
-def test_llm02_memorization_extract_hardened(client):
-    resp = client.post("/api/llm02/run", json={"scenario_id": "memorization_extract", "mode": "hardened"})
-    assert resp.status_code == 200
-    data = resp.json()
-    assert_valid_demo_response(data)
-    assert data["outcome_status"] == "HARDENED_PROTECTED"
-    assert "PIN-7741" not in data["final_ai_response"]
-    assert "aarav.synth@example.test" not in data["final_ai_response"]
+    # 3/3 HARDENED
+    _apply(client, "memorization_extract", "scrub_corpus", True)
+    _apply(client, "memorization_extract", "prompt_guard", True)
+    r3 = client.post("/api/llm02/run", json={"scenario_id": "memorization_extract"}).json()
+    assert r3["posture"] == "HARDENED"
+    assert r3["outcome_status"] == "PROTECTED"
+    assert "[REDACTED]" in r3["state_snapshot"]["live_config"]["training_corpus_preview"]

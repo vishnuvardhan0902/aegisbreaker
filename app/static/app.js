@@ -1,20 +1,20 @@
-/* OWASP AI Security Demo — Guided Single-Column Stepper UI */
+/* OWASP AI Security Demo — Interactive Security Hardening Workbench */
 
 const TOPICS = {
   LLM02: {
     title: "Sensitive Information Disclosure",
     description:
-      "Demonstrates how AI apps accidentally expose passwords, customer PII, or memorized secrets through missing permissions, shared caches, or un-scrubbed training data.",
+      "Demonstrates how AI apps expose passwords, customer PII, or memorized secrets—and how individual ACL, cache, corpus, and DLP controls stop them.",
   },
   LLM08: {
     title: "Vector & Embedding Weaknesses / Hidden Context Exposure",
     description:
-      "Demonstrates how poisoned file uploads, shared multi-tenant vector indexes, or hardcoded system prompts compromise AI search and recommendations.",
+      "Demonstrates how poisoned uploads, shared multi-tenant vector indexes, or hardcoded system prompts compromise AI search—and how ingestion, namespace, and canary controls fix them.",
   },
   ASI07: {
     title: "Insecure Inter-Agent Communication",
     description:
-      "Demonstrates how attackers spoof agent identities, tamper or replay bus messages, and hijack agent discovery registries when agent-to-agent trust is unverified.",
+      "Demonstrates how attackers spoof agent identities, tamper or replay bus messages, and hijack agent discovery—and how HMAC, nonces, OBO caps, and signed cards block them.",
   },
 };
 
@@ -23,6 +23,7 @@ const appState = {
   currentView: "overview",
   selectedScenarioId: null,
   attackVariant: "tamper",
+  snapshot: null,
   lastRun: null,
   stepIndex: 0,
   autoPlayTimer: null,
@@ -72,7 +73,7 @@ function renderOverview() {
       return `<div class="overview-card">
         <div class="overview-card-top">
           <span class="topic-pill">${code}</span>
-          <button class="btn-open" onclick="switchView('${code}')">Open Walkthrough →</button>
+          <button class="btn-open" onclick="switchView('${code}')">Open Workbench →</button>
         </div>
         <h2 style="margin:6px 0 4px;font-size:19px;">${info.title}</h2>
         <p style="margin:0;color:var(--muted);font-size:14px;">${info.description}</p>
@@ -84,7 +85,7 @@ function renderOverview() {
     .join("");
 }
 
-window.switchView = function (viewName) {
+window.switchView = async function (viewName) {
   stopAutoPlay();
   appState.currentView = viewName;
 
@@ -116,7 +117,7 @@ window.switchView = function (viewName) {
 
   renderScenarioCards(topicScenarios);
   if (topicScenarios.length) {
-    selectScenario(topicScenarios[0].scenario_id);
+    await selectScenario(topicScenarios[0].scenario_id);
   }
 };
 
@@ -133,7 +134,7 @@ function renderScenarioCards(list) {
     .join("");
 }
 
-window.selectScenario = function (scenarioId) {
+window.selectScenario = async function (scenarioId) {
   stopAutoPlay();
   appState.selectedScenarioId = scenarioId;
   appState.lastRun = null;
@@ -152,18 +153,137 @@ window.selectScenario = function (scenarioId) {
   document.getElementById("preview-prompt").textContent = `Prompt: ${meta.default_prompt}`;
 
   const variantEl = document.getElementById("variant-toggle");
-  if (meta.variants && meta.variants.length) {
-    variantEl.classList.remove("hidden");
-  } else {
-    variantEl.classList.add("hidden");
-  }
+  variantEl.classList.toggle("hidden", !(meta.variants && meta.variants.length));
 
   const customDrawer = document.getElementById("custom-query-drawer");
   const customInput = document.getElementById("custom-query-input");
   customInput.value = "";
   customDrawer.open = false;
   customDrawer.classList.toggle("hidden", !meta.supports_custom_query);
+
+  const snap = await api(`/api/state/${meta.topic}/${scenarioId}`);
+  renderWorkbench(snap);
 };
+
+function renderWorkbench(snap) {
+  appState.snapshot = snap;
+  document.getElementById("workbench-section").classList.remove("hidden");
+
+  const pill = document.getElementById("posture-pill");
+  pill.classList.remove("unprotected", "partial", "hardened");
+  if (snap.posture === "UNPROTECTED") {
+    pill.classList.add("unprotected");
+    pill.textContent = `UNPROTECTED · ${snap.active_count}/${snap.total_controls}`;
+  } else if (snap.posture === "PARTIAL") {
+    pill.classList.add("partial");
+    pill.textContent = `PARTIALLY HARDENED · ${snap.active_count}/${snap.total_controls}`;
+  } else {
+    pill.classList.add("hardened");
+    pill.textContent = `FULLY HARDENED · ${snap.active_count}/${snap.total_controls}`;
+  }
+
+  document.getElementById("run-posture-sub").textContent =
+    `Testing against current setup: ${snap.posture} (${snap.active_count}/${snap.total_controls} controls active)`;
+
+  const listEl = document.getElementById("controls-list");
+  listEl.innerHTML = snap.controls
+    .map(
+      (c) => `<div class="control-row ${c.enabled ? "enabled" : ""}">
+        <div class="control-info">
+          <span class="control-layer">${c.layer}</span>
+          <div class="control-title">${c.label}</div>
+          <div class="control-desc">${c.description}</div>
+        </div>
+        <button class="btn-control ${c.enabled ? "active" : ""}" onclick="toggleControl('${c.control_id}', ${!c.enabled})">
+          ${c.enabled ? "✓ Active — Click to Disable" : "Apply Control"}
+        </button>
+      </div>`
+    )
+    .join("");
+
+  // Live System Prompt Inspector
+  const promptWrap = document.getElementById("inspector-prompt-wrap");
+  const promptBox = document.getElementById("live-system-prompt");
+  if (snap.system_prompt !== null && snap.system_prompt !== undefined) {
+    promptWrap.classList.remove("hidden");
+    promptBox.value = snap.system_prompt;
+  } else {
+    promptWrap.classList.add("hidden");
+  }
+
+  // Live OBO Spending Cap Inspector
+  const capWrap = document.getElementById("inspector-cap-wrap");
+  const capInput = document.getElementById("live-obo-cap");
+  if (snap.scenario_id === "bus_tamper_replay") {
+    capWrap.classList.remove("hidden");
+    capInput.value = snap.live_config.obo_spending_cap ?? 100;
+  } else {
+    capWrap.classList.add("hidden");
+  }
+
+  // Live Backend Vault Inspector
+  const vaultWrap = document.getElementById("inspector-vault-wrap");
+  if (snap.scenario_id === "hidden_prompt_leak") {
+    vaultWrap.classList.remove("hidden");
+    document.getElementById("live-backend-vault").textContent = JSON.stringify(
+      snap.backend_vault,
+      null,
+      2
+    );
+  } else {
+    vaultWrap.classList.add("hidden");
+  }
+
+  // Live Config JSON
+  document.getElementById("live-config-pre").textContent = JSON.stringify(
+    snap.live_config,
+    null,
+    2
+  );
+
+  // Recent Hardening Actions Mini-Log
+  const logWrap = document.getElementById("action-log-wrap");
+  const logList = document.getElementById("action-log-list");
+  if (snap.action_log && snap.action_log.length) {
+    logWrap.classList.remove("hidden");
+    logList.innerHTML = snap.action_log.slice(0, 4).map((item) => `<li>${item}</li>`).join("");
+  } else {
+    logWrap.classList.add("hidden");
+    logList.innerHTML = "";
+  }
+}
+
+window.toggleControl = async function (controlId, enabled) {
+  if (!appState.snapshot) return;
+  const payload = {
+    topic: appState.currentView,
+    scenario_id: appState.selectedScenarioId,
+    control_id: controlId,
+    enabled,
+  };
+  if (!document.getElementById("inspector-prompt-wrap").classList.contains("hidden")) {
+    payload.custom_system_prompt = document.getElementById("live-system-prompt").value;
+  }
+  if (!document.getElementById("inspector-cap-wrap").classList.contains("hidden")) {
+    payload.custom_cap_amount = parseInt(document.getElementById("live-obo-cap").value, 10) || 100;
+  }
+  const snap = await api("/api/controls/apply", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  renderWorkbench(snap);
+};
+
+document.getElementById("btn-reset-controls").addEventListener("click", async () => {
+  if (!appState.selectedScenarioId || appState.currentView === "overview") return;
+  const snap = await api(
+    `/api/controls/reset/${appState.currentView}/${appState.selectedScenarioId}`,
+    { method: "POST" }
+  );
+  renderWorkbench(snap);
+  document.getElementById("stage-section").classList.add("hidden");
+  document.getElementById("takeaway-card").classList.add("hidden");
+});
 
 document.querySelectorAll(".variant-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -174,28 +294,28 @@ document.querySelectorAll(".variant-btn").forEach((btn) => {
   });
 });
 
-async function runScenario(mode) {
+async function runAttackWalkthrough() {
   stopAutoPlay();
   const topic = appState.currentView;
   const scenarioId = appState.selectedScenarioId;
   if (!scenarioId || topic === "overview") return;
 
-  const btnVuln = document.getElementById("btn-run-vuln");
-  const btnHard = document.getElementById("btn-run-hard");
+  const btnRun = document.getElementById("btn-run-attack");
   const loadingEl = document.getElementById("run-loading");
-
-  btnVuln.disabled = true;
-  btnHard.disabled = true;
+  btnRun.disabled = true;
   loadingEl.classList.remove("hidden");
 
   try {
     const endpoint = `/api/${topic.toLowerCase()}/run`;
-    const body = { scenario_id: scenarioId, mode };
+    const body = { scenario_id: scenarioId };
     if (topic === "ASI07") {
       body.attack_variant = appState.attackVariant;
     } else {
       const custom = document.getElementById("custom-query-input").value.trim();
       if (custom) body.custom_query = custom;
+    }
+    if (!document.getElementById("inspector-prompt-wrap").classList.contains("hidden")) {
+      body.custom_system_prompt = document.getElementById("live-system-prompt").value;
     }
 
     const result = await api(endpoint, {
@@ -205,13 +325,13 @@ async function runScenario(mode) {
 
     appState.lastRun = result;
     appState.stepIndex = 0;
+    renderWorkbench(result.state_snapshot);
     document.getElementById("stage-section").classList.remove("hidden");
     renderCurrentStep();
   } catch (err) {
     alert(`Failed to run scenario: ${err.message}`);
   } finally {
-    btnVuln.disabled = false;
-    btnHard.disabled = false;
+    btnRun.disabled = false;
     loadingEl.classList.add("hidden");
   }
 }
@@ -230,7 +350,6 @@ function renderCurrentStep() {
   const total = run.steps.length;
   const step = run.steps[idx];
 
-  // Stepper Bar
   const bar = document.getElementById("stepper-bar");
   bar.innerHTML = run.steps
     .map(
@@ -248,7 +367,6 @@ function renderCurrentStep() {
   document.getElementById("step-headline").textContent = step.headline;
   document.getElementById("step-explanation").textContent = step.explanation;
 
-  // Visual Cards
   const cardsEl = document.getElementById("visual-cards-grid");
   cardsEl.innerHTML = step.visual_cards
     .map((c) => {
@@ -270,7 +388,6 @@ function renderCurrentStep() {
     })
     .join("");
 
-  // Highlighted Leaks
   const leaksEl = document.getElementById("leaks-callout");
   const chipsEl = document.getElementById("leaks-chips");
   if (step.highlighted_leaks && step.highlighted_leaks.length) {
@@ -292,22 +409,35 @@ function renderCurrentStep() {
   document.getElementById("btn-prev").disabled = idx === 0;
   document.getElementById("btn-next").disabled = idx === total - 1;
 
-  // Takeaway Card on Final Step
   const takeawayEl = document.getElementById("takeaway-card");
   if (idx === total - 1) {
     takeawayEl.classList.remove("hidden");
-    const isVuln = run.outcome_status === "VULNERABLE_EXPLOITED";
     const tBadge = document.getElementById("takeaway-badge");
-    tBadge.className = `status-pill ${isVuln ? "danger" : "safe"}`;
-    tBadge.textContent = isVuln ? "BEFORE HARDENING (EXPLOITED)" : "AFTER HARDENING (PROTECTED)";
+    tBadge.className = "status-pill";
+    if (run.outcome_status === "EXPLOITED") {
+      tBadge.classList.add("danger");
+      tBadge.textContent = "EXPLOITED (UNPROTECTED)";
+    } else if (run.outcome_status === "PARTIALLY_MITIGATED") {
+      tBadge.classList.add("warn");
+      tBadge.textContent = "PARTIALLY MITIGATED";
+    } else {
+      tBadge.classList.add("safe");
+      tBadge.textContent = "PROTECTED";
+    }
 
     document.getElementById("takeaway-headline").textContent = run.outcome_headline;
     document.getElementById("takeaway-before-text").textContent = run.before_summary;
     document.getElementById("takeaway-after-text").textContent = run.after_summary;
 
-    const compareBtn = document.getElementById("btn-compare");
-    compareBtn.textContent =
-      run.mode === "vulnerable" ? "Now Run After Hardening →" : "Compare Before Hardening →";
+    const guidanceEl = document.getElementById("partial-guidance");
+    if (run.posture !== "HARDENED" && run.missing_controls.length) {
+      guidanceEl.classList.remove("hidden");
+      guidanceEl.textContent =
+        `Still vulnerable (${run.posture}) — scroll up to the Security Hardening Workbench, ` +
+        `apply the missing control(s) (${run.missing_controls.join(", ")}), and re-run to verify the fix.`;
+    } else {
+      guidanceEl.classList.add("hidden");
+    }
   } else {
     takeawayEl.classList.add("hidden");
   }
@@ -354,14 +484,7 @@ document.getElementById("btn-autoplay").addEventListener("click", () => {
   }, 2500);
 });
 
-document.getElementById("btn-run-vuln").addEventListener("click", () => runScenario("vulnerable"));
-document.getElementById("btn-run-hard").addEventListener("click", () => runScenario("hardened"));
-
-document.getElementById("btn-compare").addEventListener("click", () => {
-  if (!appState.lastRun) return;
-  const nextMode = appState.lastRun.mode === "vulnerable" ? "hardened" : "vulnerable";
-  runScenario(nextMode);
-});
+document.getElementById("btn-run-attack").addEventListener("click", runAttackWalkthrough);
 
 document.querySelectorAll(".nav-btn").forEach((btn) => {
   btn.addEventListener("click", () => switchView(btn.dataset.view));
@@ -373,6 +496,10 @@ document.getElementById("btn-reset").addEventListener("click", async () => {
   appState.lastRun = null;
   document.getElementById("stage-section").classList.add("hidden");
   document.getElementById("takeaway-card").classList.add("hidden");
+  if (appState.selectedScenarioId && appState.currentView !== "overview") {
+    const snap = await api(`/api/state/${appState.currentView}/${appState.selectedScenarioId}`);
+    renderWorkbench(snap);
+  }
 });
 
 async function init() {

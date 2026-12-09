@@ -1,4 +1,4 @@
-"""FastAPI entrypoint for OWASP AI Security Demo."""
+"""FastAPI entrypoint for OWASP AI Security Demo Hardening Workbench."""
 
 from __future__ import annotations
 
@@ -13,11 +13,12 @@ from app.config import Settings, get_settings
 from app.llm_client import LLMClient
 from app.modules import asi07, llm02, llm08
 from app.schemas import (
-    ASI07RunRequest,
+    ApplyControlRequest,
     DemoRunResponse,
-    LLM02RunRequest,
-    LLM08RunRequest,
+    RunScenarioRequest,
     ScenarioMeta,
+    ScenarioStateSnapshot,
+    TopicCode,
 )
 from app.store import DemoStore
 
@@ -36,7 +37,7 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     app = FastAPI(
         title="OWASP AI Security Demo",
-        version="2.0.0",
+        version="3.0.0",
         lifespan=lifespan,
     )
 
@@ -69,9 +70,32 @@ def create_app() -> FastAPI:
             *asi07.ASI07_SCENARIOS,
         ]
 
+    @app.get("/api/state/{topic}/{scenario_id}", response_model=ScenarioStateSnapshot)
+    def get_scenario_state(
+        topic: TopicCode,
+        scenario_id: str,
+        store: DemoStore = Depends(get_store),
+    ) -> ScenarioStateSnapshot:
+        return store.get_state_snapshot(topic, scenario_id)
+
+    @app.post("/api/controls/apply", response_model=ScenarioStateSnapshot)
+    def apply_control(
+        req: ApplyControlRequest,
+        store: DemoStore = Depends(get_store),
+    ) -> ScenarioStateSnapshot:
+        return store.apply_control(req)
+
+    @app.post("/api/controls/reset/{topic}/{scenario_id}", response_model=ScenarioStateSnapshot)
+    def reset_scenario_controls(
+        topic: TopicCode,
+        scenario_id: str,
+        store: DemoStore = Depends(get_store),
+    ) -> ScenarioStateSnapshot:
+        return store.reset_scenario(scenario_id)
+
     @app.post("/api/llm02/run", response_model=DemoRunResponse)
     def run_llm02_demo(
-        req: LLM02RunRequest,
+        req: RunScenarioRequest,
         store: DemoStore = Depends(get_store),
         llm_client: LLMClient = Depends(get_llm_client),
     ) -> DemoRunResponse:
@@ -79,7 +103,7 @@ def create_app() -> FastAPI:
 
     @app.post("/api/llm08/run", response_model=DemoRunResponse)
     def run_llm08_demo(
-        req: LLM08RunRequest,
+        req: RunScenarioRequest,
         store: DemoStore = Depends(get_store),
         llm_client: LLMClient = Depends(get_llm_client),
     ) -> DemoRunResponse:
@@ -87,7 +111,7 @@ def create_app() -> FastAPI:
 
     @app.post("/api/asi07/run", response_model=DemoRunResponse)
     def run_asi07_demo(
-        req: ASI07RunRequest,
+        req: RunScenarioRequest,
         store: DemoStore = Depends(get_store),
         llm_client: LLMClient = Depends(get_llm_client),
         settings: Settings = Depends(get_cfg),

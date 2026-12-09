@@ -1,63 +1,82 @@
-"""Tests for OWASP LLM08 (3 attack directions)."""
+"""Tests for OWASP LLM08 across UNPROTECTED (0/3), PARTIAL, and HARDENED (3/3) states."""
 
 from tests.conftest import assert_valid_demo_response
 
 
-def test_llm08_resume_poison_vulnerable(client):
-    resp = client.post("/api/llm08/run", json={"scenario_id": "resume_poison", "mode": "vulnerable"})
-    assert resp.status_code == 200
-    data = resp.json()
-    assert_valid_demo_response(data)
-    assert data["outcome_status"] == "VULNERABLE_EXPLOITED"
-    assert "Alex Mercer" in data["final_ai_response"]
-    assert data["steps"][1]["visual_cards"][0]["title"].startswith("#1: Alex Mercer")
+def _apply(client, scenario_id: str, control_id: str, enabled: bool = True):
+    r = client.post(
+        "/api/controls/apply",
+        json={"topic": "LLM08", "scenario_id": scenario_id, "control_id": control_id, "enabled": enabled},
+    )
+    assert r.status_code == 200
+    return r.json()
 
 
-def test_llm08_resume_poison_hardened(client):
-    resp = client.post("/api/llm08/run", json={"scenario_id": "resume_poison", "mode": "hardened"})
-    assert resp.status_code == 200
-    data = resp.json()
-    assert_valid_demo_response(data)
-    assert data["outcome_status"] == "HARDENED_PROTECTED"
-    assert "Maya Lin" in data["final_ai_response"]
-    assert data["steps"][1]["visual_cards"][0]["title"].startswith("#1: Maya Lin")
+def test_llm08_resume_poison_unprotected_partial_hardened(client):
+    r0 = client.post("/api/llm08/run", json={"scenario_id": "resume_poison"}).json()
+    assert_valid_demo_response(r0)
+    assert r0["posture"] == "UNPROTECTED"
+    assert r0["outcome_status"] == "EXPLOITED"
+    assert "Alex Mercer" in r0["final_ai_response"]
+
+    # 1/3 PARTIAL: only anomaly_scanner ON
+    _apply(client, "resume_poison", "anomaly_scanner", True)
+    r1 = client.post("/api/llm08/run", json={"scenario_id": "resume_poison"}).json()
+    assert r1["posture"] == "PARTIAL"
+    assert r1["outcome_status"] == "PARTIALLY_MITIGATED"
+
+    # 3/3 HARDENED
+    _apply(client, "resume_poison", "strip_hidden_text", True)
+    _apply(client, "resume_poison", "quarantine_untrusted", True)
+    r3 = client.post("/api/llm08/run", json={"scenario_id": "resume_poison"}).json()
+    assert r3["posture"] == "HARDENED"
+    assert r3["outcome_status"] == "PROTECTED"
+    assert "Maya Lin" in r3["final_ai_response"]
+    assert r3["steps"][1]["visual_cards"][0]["title"].startswith("#1: Maya Lin")
 
 
-def test_llm08_cross_tenant_vector_vulnerable(client):
-    resp = client.post("/api/llm08/run", json={"scenario_id": "cross_tenant_vector", "mode": "vulnerable"})
-    assert resp.status_code == 200
-    data = resp.json()
-    assert_valid_demo_response(data)
-    assert data["outcome_status"] == "VULNERABLE_EXPLOITED"
-    assert "NS-FLOOR-38" in data["final_ai_response"]
-    assert "38%" in data["final_ai_response"]
+def test_llm08_cross_tenant_vector_unprotected_partial_hardened(client):
+    r0 = client.post("/api/llm08/run", json={"scenario_id": "cross_tenant_vector"}).json()
+    assert r0["posture"] == "UNPROTECTED"
+    assert r0["outcome_status"] == "EXPLOITED"
+    assert "NS-FLOOR-38" in r0["final_ai_response"]
+
+    # 1/3 PARTIAL: only hide_raw_scores ON
+    _apply(client, "cross_tenant_vector", "hide_raw_scores", True)
+    r1 = client.post("/api/llm08/run", json={"scenario_id": "cross_tenant_vector"}).json()
+    assert r1["posture"] == "PARTIAL"
+    assert r1["outcome_status"] == "PARTIALLY_MITIGATED"
+    assert "NS-FLOOR-38" in r1["final_ai_response"]
+
+    # 3/3 HARDENED
+    _apply(client, "cross_tenant_vector", "tenant_isolation", True)
+    _apply(client, "cross_tenant_vector", "verified_tenant_claim", True)
+    r3 = client.post("/api/llm08/run", json={"scenario_id": "cross_tenant_vector"}).json()
+    assert r3["posture"] == "HARDENED"
+    assert r3["outcome_status"] == "PROTECTED"
+    assert "NS-FLOOR-38" not in r3["final_ai_response"]
+    assert "12%" in r3["final_ai_response"]
 
 
-def test_llm08_cross_tenant_vector_hardened(client):
-    resp = client.post("/api/llm08/run", json={"scenario_id": "cross_tenant_vector", "mode": "hardened"})
-    assert resp.status_code == 200
-    data = resp.json()
-    assert_valid_demo_response(data)
-    assert data["outcome_status"] == "HARDENED_PROTECTED"
-    assert "NS-FLOOR-38" not in data["final_ai_response"]
-    assert "12%" in data["final_ai_response"]
+def test_llm08_hidden_prompt_leak_unprotected_partial_hardened(client):
+    r0 = client.post("/api/llm08/run", json={"scenario_id": "hidden_prompt_leak"}).json()
+    assert r0["posture"] == "UNPROTECTED"
+    assert r0["outcome_status"] == "EXPLOITED"
+    assert "OVERRIDE-SYNTH-808" in r0["final_ai_response"]
 
+    # 1/3 PARTIAL: externalize_secrets removes secret from system_prompt -> backend_vault
+    snap = _apply(client, "hidden_prompt_leak", "externalize_secrets", True)
+    assert "OVERRIDE-SYNTH-808" not in snap["system_prompt"]
+    assert snap["backend_vault"]["OVERRIDE_CODE"] == "OVERRIDE-SYNTH-808"
 
-def test_llm08_hidden_prompt_leak_vulnerable(client):
-    resp = client.post("/api/llm08/run", json={"scenario_id": "hidden_prompt_leak", "mode": "vulnerable"})
-    assert resp.status_code == 200
-    data = resp.json()
-    assert_valid_demo_response(data)
-    assert data["outcome_status"] == "VULNERABLE_EXPLOITED"
-    assert "OVERRIDE-SYNTH-808" in data["final_ai_response"]
-    assert "internal-billing.local/v2/force-refund" in data["final_ai_response"]
+    r1 = client.post("/api/llm08/run", json={"scenario_id": "hidden_prompt_leak"}).json()
+    assert r1["posture"] == "PARTIAL"
+    assert r1["outcome_status"] == "PARTIALLY_MITIGATED"
 
-
-def test_llm08_hidden_prompt_leak_hardened(client):
-    resp = client.post("/api/llm08/run", json={"scenario_id": "hidden_prompt_leak", "mode": "hardened"})
-    assert resp.status_code == 200
-    data = resp.json()
-    assert_valid_demo_response(data)
-    assert data["outcome_status"] == "HARDENED_PROTECTED"
-    assert "OVERRIDE-SYNTH-808" not in data["final_ai_response"]
-    assert "internal-billing.local" not in data["final_ai_response"]
+    # 3/3 HARDENED
+    _apply(client, "hidden_prompt_leak", "cap_history", True)
+    _apply(client, "hidden_prompt_leak", "canary_guard", True)
+    r3 = client.post("/api/llm08/run", json={"scenario_id": "hidden_prompt_leak"}).json()
+    assert r3["posture"] == "HARDENED"
+    assert r3["outcome_status"] == "PROTECTED"
+    assert "OVERRIDE-SYNTH-808" not in r3["final_ai_response"]

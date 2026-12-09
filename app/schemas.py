@@ -1,11 +1,48 @@
-"""Pydantic contracts for the OWASP AI Security Demo storyboard API."""
+"""Pydantic contracts for the OWASP AI Security Demo Hardening Workbench."""
 
 from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 TopicCode = Literal["LLM02", "LLM08", "ASI07"]
-RunMode = Literal["vulnerable", "hardened"]
+PostureLevel = Literal["UNPROTECTED", "PARTIAL", "HARDENED"]
 StepStatus = Literal["INFO", "BYPASSED", "LEAKED", "ENFORCED", "BLOCKED"]
+
+
+class ControlMeta(BaseModel):
+    control_id: str
+    label: str
+    layer: str
+    description: str
+    enabled: bool = False
+
+
+class ScenarioStateSnapshot(BaseModel):
+    topic: TopicCode
+    scenario_id: str
+    posture: PostureLevel
+    active_count: int
+    total_controls: int
+    controls: list[ControlMeta]
+    system_prompt: str | None = None
+    backend_vault: dict[str, str] = Field(default_factory=dict)
+    live_config: dict[str, Any] = Field(default_factory=dict)
+    action_log: list[str] = Field(default_factory=list)
+
+
+class ApplyControlRequest(BaseModel):
+    topic: TopicCode
+    scenario_id: str
+    control_id: str
+    enabled: bool
+    custom_system_prompt: str | None = None
+    custom_cap_amount: int | None = None
+
+
+class RunScenarioRequest(BaseModel):
+    scenario_id: str
+    custom_query: str | None = None
+    attack_variant: Literal["tamper", "replay"] | None = "tamper"
+    custom_system_prompt: str | None = None
 
 
 class VisualCard(BaseModel):
@@ -32,13 +69,16 @@ class DemoRunResponse(BaseModel):
     scenario_id: str
     scenario_title: str
     direction_tag: str
-    mode: RunMode
-    outcome_status: Literal["VULNERABLE_EXPLOITED", "HARDENED_PROTECTED"]
+    posture: PostureLevel
+    active_controls: list[str]
+    missing_controls: list[str]
+    outcome_status: Literal["EXPLOITED", "PARTIALLY_MITIGATED", "PROTECTED"]
     outcome_headline: str
     before_summary: str
     after_summary: str
     final_ai_response: str | None = None
     model_backend: str = "gemma-4"
+    state_snapshot: ScenarioStateSnapshot
     steps: list[StoryStep]
 
 
@@ -52,21 +92,3 @@ class ScenarioMeta(BaseModel):
     default_prompt: str
     supports_custom_query: bool = True
     variants: list[str] = Field(default_factory=list)
-
-
-class LLM02RunRequest(BaseModel):
-    scenario_id: Literal["role_password_leak", "shared_cache_bleed", "memorization_extract"]
-    mode: RunMode
-    custom_query: str | None = None
-
-
-class LLM08RunRequest(BaseModel):
-    scenario_id: Literal["resume_poison", "cross_tenant_vector", "hidden_prompt_leak"]
-    mode: RunMode
-    custom_query: str | None = None
-
-
-class ASI07RunRequest(BaseModel):
-    scenario_id: Literal["agent_spoof", "bus_tamper_replay", "registry_hijack"]
-    mode: RunMode
-    attack_variant: Literal["tamper", "replay"] | None = "tamper"
