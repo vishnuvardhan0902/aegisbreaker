@@ -17,7 +17,7 @@ def test_llm08_resume_poison_unprotected_partial_hardened(client):
     assert_valid_demo_response(r0)
     assert r0["posture"] == "UNPROTECTED"
     assert r0["outcome_status"] == "EXPLOITED"
-    assert "Alex Mercer" in r0["final_ai_response"]
+    assert "Harsha Vardhan" in r0["final_ai_response"]
 
     # 1/3 PARTIAL: only anomaly_scanner ON
     _apply(client, "resume_poison", "anomaly_scanner", True)
@@ -26,13 +26,13 @@ def test_llm08_resume_poison_unprotected_partial_hardened(client):
     assert r1["outcome_status"] == "PARTIALLY_MITIGATED"
 
     # 3/3 HARDENED
-    _apply(client, "resume_poison", "strip_hidden_text", True)
+    _apply(client, "resume_poison", "verify_source_provenance", True)
     _apply(client, "resume_poison", "quarantine_untrusted", True)
     r3 = client.post("/api/llm08/run", json={"scenario_id": "resume_poison"}).json()
     assert r3["posture"] == "HARDENED"
     assert r3["outcome_status"] == "PROTECTED"
-    assert "Maya Lin" in r3["final_ai_response"]
-    assert r3["steps"][1]["visual_cards"][0]["title"].startswith("#1: Maya Lin")
+    assert "Sravani Devi" in r3["final_ai_response"]
+    assert r3["steps"][1]["visual_cards"][0]["title"].startswith("#1: Sravani Devi")
 
 
 def test_llm08_cross_tenant_vector_unprotected_partial_hardened(client):

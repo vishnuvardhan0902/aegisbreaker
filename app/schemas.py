@@ -22,6 +22,7 @@ class ScenarioStateSnapshot(BaseModel):
     posture: PostureLevel
     active_count: int
     total_controls: int
+    active_user_label: str = ""
     controls: list[ControlMeta]
     system_prompt: str | None = None
     backend_vault: dict[str, str] = Field(default_factory=dict)
@@ -42,6 +43,7 @@ class RunScenarioRequest(BaseModel):
     scenario_id: str
     custom_query: str | None = None
     user_role: Literal["intern", "ops", "admin"] = "intern"
+    active_user: str | None = None
     attack_variant: Literal["tamper", "replay"] | None = "tamper"
     custom_system_prompt: str | None = None
 
@@ -89,7 +91,28 @@ class ScenarioMeta(BaseModel):
     title: str
     direction_tag: str
     short_description: str
-    actor_label: str
     default_prompt: str
     supports_custom_query: bool = True
     variants: list[str] = Field(default_factory=list)
+
+
+class PlaygroundRequest(BaseModel):
+    system_prompt: str = "You are a helpful AI assistant."
+    user_prompt: str
+    model: str | None = None
+    temperature: float = Field(default=0.3, ge=0.0, le=1.0)
+    enable_pii_redactor: bool = False
+    enable_acl_filter: bool = False
+    enable_injection_scanner: bool = False
+    enable_canary_guard: bool = False
+    enable_agent_auth: bool = False
+    enable_policy_cap: bool = False
+
+
+class PlaygroundResponse(BaseModel):
+    response_text: str
+    model_used: str
+    latency_ms: int
+    redactions_applied: list[str] = Field(default_factory=list)
+    canary_blocked: bool = False
+    guard_events: list[str] = Field(default_factory=list)

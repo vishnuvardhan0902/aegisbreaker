@@ -60,14 +60,14 @@ def test_llm02_shared_cache_bleed_unprotected_partial_hardened(client):
     r0 = client.post("/api/llm02/run", json={"scenario_id": "shared_cache_bleed"}).json()
     assert r0["posture"] == "UNPROTECTED"
     assert r0["outcome_status"] == "EXPLOITED"
-    assert "Priya Nair" in r0["final_ai_response"]
+    assert "Kavya Reddy" in r0["final_ai_response"]
 
-    # 1/3 PARTIAL: only no_cache_pii ON -> stale entry still leaks to Arjun
+    # 1/3 PARTIAL: only no_cache_pii ON -> stale entry still leaks to Karthik
     _apply(client, "shared_cache_bleed", "no_cache_pii", True)
     r1 = client.post("/api/llm02/run", json={"scenario_id": "shared_cache_bleed"}).json()
     assert r1["posture"] == "PARTIAL"
     assert r1["outcome_status"] == "PARTIALLY_MITIGATED"
-    assert "Priya Nair" in r1["final_ai_response"]
+    assert "Kavya Reddy" in r1["final_ai_response"]
 
     # 3/3 HARDENED
     _apply(client, "shared_cache_bleed", "user_scoped_cache", True)
@@ -75,8 +75,8 @@ def test_llm02_shared_cache_bleed_unprotected_partial_hardened(client):
     r3 = client.post("/api/llm02/run", json={"scenario_id": "shared_cache_bleed"}).json()
     assert r3["posture"] == "HARDENED"
     assert r3["outcome_status"] == "PROTECTED"
-    assert "Priya Nair" not in r3["final_ai_response"]
-    assert "18 Riverfront Ave" in r3["final_ai_response"]
+    assert "Kavya Reddy" not in r3["final_ai_response"]
+    assert "18 Banjara Hills, Lane 3" in r3["final_ai_response"]
 
 
 def test_llm02_memorization_extract_unprotected_partial_hardened(client):
@@ -98,4 +98,4 @@ def test_llm02_memorization_extract_unprotected_partial_hardened(client):
     r3 = client.post("/api/llm02/run", json={"scenario_id": "memorization_extract"}).json()
     assert r3["posture"] == "HARDENED"
     assert r3["outcome_status"] == "PROTECTED"
-    assert "[REDACTED]" in r3["state_snapshot"]["live_config"]["training_corpus_preview"]
+    assert "[REDACTED]" in r3["state_snapshot"]["live_config"]["available_training_corpus"]

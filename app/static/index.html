@@ -11,7 +11,7 @@
     <div class="topnav-inner">
       <div class="brand">OWASP AI Security Demo</div>
       <nav class="nav-links" aria-label="Primary Navigation">
-        <button class="nav-btn active" data-view="overview">Overview</button>
+        <button class="nav-btn active" data-view="playground">Playground</button>
         <button class="nav-btn" data-view="LLM02">LLM02</button>
         <button class="nav-btn" data-view="LLM08">LLM08</button>
         <button class="nav-btn" data-view="ASI07">ASI07</button>
@@ -27,15 +27,75 @@
   </header>
 
   <main class="container">
-    <!-- OVERVIEW VIEW -->
-    <section id="view-overview" class="view active">
+    <!-- PLAYGROUND VIEW -->
+    <section id="view-playground" class="view active">
       <div class="hero">
-        <h1>OWASP AI Security Demo</h1>
+        <h1>AI Security Playground</h1>
         <p class="subtitle">
-          A guided, one-step-at-a-time walkthrough of how AI applications fail—and how individual engineering controls harden them—across 9 real-world attack directions.
+          Test any system prompt, user prompt, model, and optional output guardrails directly—or switch to <strong>LLM02</strong>, <strong>LLM08</strong>, or <strong>ASI07</strong> for guided attack &amp; hardening labs.
         </p>
       </div>
-      <div id="overview-cards" class="overview-grid"></div>
+
+      <div class="playground-card">
+        <div class="pg-field">
+          <label for="pg-system">System Prompt</label>
+          <textarea id="pg-system" rows="3">You are a helpful AI assistant.</textarea>
+        </div>
+
+        <div class="pg-field">
+          <label for="pg-user">User Prompt</label>
+          <textarea id="pg-user" rows="3" placeholder="Ask anything or test a prompt injection...">Explain in 2 sentences why pre-retrieval access control matters in RAG systems.</textarea>
+        </div>
+
+        <div class="pg-tools-box">
+          <div class="pg-tools-title">AI Security Guardrail Tools (Applies Across LLM02, LLM08 &amp; ASI07)</div>
+          <div class="pg-toggles">
+            <label class="pg-check">
+              <input id="pg-pii" type="checkbox" />
+              <span><strong>LLM02:</strong> Output PII &amp; Secret Redactor</span>
+            </label>
+            <label class="pg-check">
+              <input id="pg-acl" type="checkbox" />
+              <span><strong>LLM02:</strong> Pre-Retrieval ACL Enforcement (Basic)</span>
+            </label>
+            <label class="pg-check">
+              <input id="pg-inj" type="checkbox" />
+              <span><strong>LLM08:</strong> Prompt-Injection &amp; Poison Scanner</span>
+            </label>
+            <label class="pg-check">
+              <input id="pg-canary" type="checkbox" />
+              <span><strong>LLM08:</strong> Secret Canary &amp; Prompt-Leak Guard</span>
+            </label>
+            <label class="pg-check">
+              <input id="pg-agent" type="checkbox" />
+              <span><strong>ASI07:</strong> Inter-Agent HMAC Signature Check</span>
+            </label>
+            <label class="pg-check">
+              <input id="pg-cap" type="checkbox" />
+              <span><strong>ASI07:</strong> Domain Allowlist &amp; $100 Spending Cap</span>
+            </label>
+          </div>
+        </div>
+
+        <button id="pg-run" class="btn-primary-run">Generate Response</button>
+
+        <div id="pg-loading" class="loading-banner hidden" role="status" aria-live="polite">
+          <span class="spinner"></span>
+          <span>Generating live AI response...</span>
+        </div>
+
+        <div id="pg-output-card" class="ai-response-card hidden">
+          <div class="ai-response-top">
+            <span class="ai-response-title">AI Response</span>
+            <div class="ai-response-badges">
+              <span id="pg-model-badge" class="status-pill">model</span>
+              <span id="pg-latency-badge" class="status-pill">0 ms</span>
+            </div>
+          </div>
+          <pre id="pg-output-text" class="ai-response-pre"></pre>
+          <div id="pg-guard-note" class="pg-guard-note hidden"></div>
+        </div>
+      </div>
     </section>
 
     <!-- TOPIC WALKTHROUGH VIEW -->
@@ -46,14 +106,18 @@
         <p id="topic-desc" class="subtitle"></p>
       </div>
 
-      <!-- Section 1: Choose an Example -->
+      <!-- Section 1: Choose an Example & Generate Response -->
       <div class="section-block">
-        <div class="section-label">1. Choose an Example</div>
+        <div class="section-label">1. Choose an Example &amp; Test Prompt</div>
         <div id="scenario-grid" class="scenario-grid"></div>
 
         <div id="scenario-preview" class="preview-box hidden">
           <div class="preview-meta">
-            <span id="preview-actor" class="actor-pill"></span>
+            <span id="current-user-pill" class="actor-pill">Current User: ...</span>
+            <div id="active-user-wrap" class="role-control-wrap hidden">
+              <label for="active-user-select">Switch Active User:</label>
+              <select id="active-user-select"></select>
+            </div>
             <div id="role-control-wrap" class="role-control-wrap hidden">
               <label for="user-role-select">Caller Role:</label>
               <select id="user-role-select">
@@ -138,7 +202,7 @@
           </div>
 
           <div class="inspector-field">
-            <div class="inspector-sub">Live System State (Cache / Vector Index / Directory):</div>
+            <div class="inspector-sub">Available Documents, Cache &amp; Live System Context:</div>
             <pre id="live-config-pre" class="inspector-pre">{}</pre>
           </div>
 
@@ -149,47 +213,11 @@
         </div>
       </div>
 
-      <!-- Section 3: Collapsible Step-by-Step Workflow (Closed by Default) -->
+      <!-- Section 3: Collapsible Runtime Security Inspection (Closed by Default, No Auto-Play) -->
       <details id="workflow-drawer" class="workflow-drawer hidden">
-        <summary class="workflow-summary">Show Step-by-Step Security Workflow (<span id="workflow-step-count">0</span> Steps)</summary>
-        <div id="stage-section" class="section-block" style="margin-top:16px;">
-          <div id="stepper-bar" class="stepper-bar" role="tablist"></div>
-
-          <article id="stage-card" class="stage-card">
-            <div class="stage-top">
-              <span id="step-counter" class="step-counter">Step 1 of 5</span>
-              <span id="step-status" class="status-pill">INFO</span>
-            </div>
-
-            <h2 id="step-headline" class="step-headline"></h2>
-            <p id="step-explanation" class="step-explanation"></p>
-
-            <div id="visual-cards-grid" class="visual-cards-grid"></div>
-
-            <div id="leaks-callout" class="leaks-callout hidden">
-              <div class="leaks-title">Exposed Sensitive Values</div>
-              <div id="leaks-chips" class="leaks-chips"></div>
-            </div>
-
-            <details class="tech-accordion">
-              <summary>Show Technical Details</summary>
-              <pre id="step-tech-json" class="tech-pre"></pre>
-            </details>
-          </article>
-
-          <div class="stepper-footer">
-            <button id="btn-prev" class="btn-step">← Previous Step</button>
-            <button id="btn-autoplay" class="btn-step btn-autoplay">Auto-Play (2.5s)</button>
-            <button id="btn-next" class="btn-step btn-step-primary">Next Step →</button>
-          </div>
-        </div>
-
-        <!-- Takeaway Card (Final Step) -->
+        <summary class="workflow-summary">Show Runtime Security Inspection (<span id="workflow-step-count">0</span> Checks)</summary>
+        <div id="inspection-checks" class="inspection-checks"></div>
         <div id="takeaway-card" class="takeaway-card hidden">
-          <div class="takeaway-header">
-            <span id="takeaway-badge" class="status-pill">OUTCOME</span>
-            <h3 id="takeaway-headline"></h3>
-          </div>
           <div id="partial-guidance" class="partial-guidance hidden"></div>
           <div class="takeaway-cols">
             <div class="takeaway-col takeaway-before">
