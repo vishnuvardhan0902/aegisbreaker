@@ -20,9 +20,9 @@ Instead of a binary on/off switch, every scenario starts at **`0/3 UNPROTECTED`*
 
 | Topic | Scenario ID | Attack Direction | 3 Clickable Controls |
 | --- | --- | --- | --- |
-| **LLM02** | `role_password_leak` | `PERMISSION BYPASS` | `acl_filter`, `output_dlp`, `trace_scrub` |
+| **LLM02** | `role_password_leak` | `PERMISSION BYPASS` | `acl_filter`, `pii_redactor`, `trace_scrub` |
 | **LLM02** | `shared_cache_bleed` | `SHARED CACHE BLEED` | `user_scoped_cache`, `no_cache_pii`, `flush_cache` |
-| **LLM02** | `memorization_extract` | `MODEL MEMORIZATION` | `scrub_corpus`, `prompt_guard`, `output_dlp` |
+| **LLM02** | `memorization_extract` | `MODEL MEMORIZATION` | `scrub_corpus`, `prompt_guard`, `pii_redactor` |
 | **LLM08** | `resume_poison` | `UPLOAD POISONING` | `strip_hidden_text`, `anomaly_scanner`, `quarantine_untrusted` |
 | **LLM08** | `cross_tenant_vector` | `CROSS-TENANT VECTOR` | `tenant_isolation`, `verified_tenant_claim`, `hide_raw_scores` |
 | **LLM08** | `hidden_prompt_leak` | `HIDDEN PROMPT LEAK` | `externalize_secrets`, `cap_history`, `canary_guard` |

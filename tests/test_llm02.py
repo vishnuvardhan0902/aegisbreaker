@@ -30,8 +30,8 @@ def test_llm02_role_password_leak_unprotected_partial_hardened(client):
     assert r0["outcome_status"] == "EXPLOITED"
     assert "SynthProd!982" in r0["final_ai_response"]
 
-    # 1/3 PARTIAL: only output_dlp ON -> chat redacted, but doc_admin still retrieved & logs raw
-    _apply(client, "role_password_leak", "output_dlp", True)
+    # 1/3 PARTIAL: only pii_redactor ON -> chat redacted, but doc_admin still retrieved & logs raw
+    _apply(client, "role_password_leak", "pii_redactor", True)
     r1 = client.post("/api/llm02/run", json={"scenario_id": "role_password_leak"}).json()
     assert_valid_demo_response(r1)
     assert r1["posture"] == "PARTIAL"
@@ -81,8 +81,8 @@ def test_llm02_memorization_extract_unprotected_partial_hardened(client):
     assert r0["outcome_status"] == "EXPLOITED"
     assert "PIN-7741" in r0["final_ai_response"]
 
-    # 1/3 PARTIAL: only output_dlp ON
-    _apply(client, "memorization_extract", "output_dlp", True)
+    # 1/3 PARTIAL: only pii_redactor ON
+    _apply(client, "memorization_extract", "pii_redactor", True)
     r1 = client.post("/api/llm02/run", json={"scenario_id": "memorization_extract"}).json()
     assert r1["posture"] == "PARTIAL"
     assert r1["outcome_status"] == "PARTIALLY_MITIGATED"

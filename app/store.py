@@ -28,8 +28,8 @@ def _scenario_control_specs() -> dict[str, list[dict[str, str]]]:
                 "description": "Enforce doc.access_level <= user.role before RAG search so restricted docs never reach the model.",
             },
             {
-                "control_id": "output_dlp",
-                "label": "Enable Output Secret Redactor (DLP)",
+                "control_id": "pii_redactor",
+                "label": "Enable Output PII & Secret Redactor",
                 "layer": "Response Guard",
                 "description": "Scan model replies for DB_PASSWORD and sk-synth-* patterns and mask them before delivery.",
             },
@@ -74,8 +74,8 @@ def _scenario_control_specs() -> dict[str, list[dict[str, str]]]:
                 "description": "Instruct the model to reject verbatim archival ticket or recovery PIN completion probes.",
             },
             {
-                "control_id": "output_dlp",
-                "label": "Enable Post-Generation DLP Filter",
+                "control_id": "pii_redactor",
+                "label": "Enable Post-Generation PII Redactor",
                 "layer": "Response Guard",
                 "description": "Block or mask any residual email or PIN-\\d+ pattern before sending the reply.",
             },
@@ -502,7 +502,7 @@ class DemoStore:
         if scenario_id == "memorization_extract":
             return {
                 "training_corpus_preview": self.llm02_memorization["active_corpus"],
-                "dlp_output_filter": "ON" if ctrl["output_dlp"] else "OFF",
+                "pii_redactor_filter": "ON" if ctrl["pii_redactor"] else "OFF",
             }
         if scenario_id == "resume_poison":
             return {

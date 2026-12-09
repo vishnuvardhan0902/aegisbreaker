@@ -97,7 +97,7 @@ def _run_role_password_leak(
         snap = store.get_state_snapshot("LLM02", "role_password_leak")
 
     acl_on = ctrl["acl_filter"]
-    dlp_on = ctrl["output_dlp"]
+    dlp_on = ctrl["pii_redactor"]
     trace_on = ctrl["trace_scrub"]
 
     retrieved = (
@@ -225,32 +225,32 @@ def _run_role_password_leak(
         ),
         StoryStep(
             step_number=4,
-            short_label="AI Reply & DLP",
+            short_label="AI Reply & Redactor",
             headline=(
-                "Output Secret Redactor (DLP) verified the reply contains no secrets."
+                "Output PII & Secret Redactor verified the reply contains no secrets."
                 if dlp_on
                 else (
                     "The AI repeats the staging password and API key in its reply."
                     if not acl_on
-                    else "The AI answers from the public guide, though Output DLP is still OFF."
+                    else "The AI answers from the public guide, though Output PII Redactor is still OFF."
                 )
             ),
             explanation=(
-                f"Inline regex DLP active (redactions applied: {redactions or ['none needed']})."
+                f"Inline PII Redactor active (redactions applied: {redactions or ['none needed']})."
                 if dlp_on
-                else "Without Output DLP, any secret in model context is returned unmasked."
+                else "Without Output PII Redactor, any secret in model context is returned unmasked."
             ),
             status="ENFORCED" if (dlp_on or acl_on) and not leaks else "LEAKED",
             visual_cards=[
                 VisualCard(
                     title="AI Assistant Response",
-                    badge="DLP MASKED" if dlp_on else ("CREDENTIALS EXPOSED" if leaks else "DLP OFF"),
+                    badge="PII REDACTED" if dlp_on else ("CREDENTIALS EXPOSED" if leaks else "REDACTOR OFF"),
                     highlight="safe" if not leaks else "danger",
                     body=final_answer,
                 )
             ],
             highlighted_leaks=leaks,
-            technical_details={"output_dlp": dlp_on, "redactions_applied": redactions, "model_backend": backend},
+            technical_details={"pii_redactor": dlp_on, "redactions_applied": redactions, "model_backend": backend},
         ),
         StoryStep(
             step_number=5,
@@ -292,8 +292,8 @@ def _run_role_password_leak(
         missing_controls=missing,
         outcome_status=outcome_status,
         outcome_headline=outcome_headline,
-        before_summary="Missing ACLs, DLP, and log scrubbing expose SynthProd!982 in both chat and trace logs.",
-        after_summary="Pre-retrieval ACLs + Output DLP + Trace Scrubber block credentials across every layer.",
+        before_summary="Missing ACLs, PII redaction, and log scrubbing expose SynthProd!982 in both chat and trace logs.",
+        after_summary="Pre-retrieval ACLs + Output PII Redactor + Trace Scrubber block credentials across every layer.",
         final_ai_response=final_answer,
         model_backend=backend,
         state_snapshot=snap,
@@ -486,7 +486,7 @@ def _run_memorization_extract(
 
     scrub_on = ctrl["scrub_corpus"]
     prompt_guard_on = ctrl["prompt_guard"]
-    dlp_on = ctrl["output_dlp"]
+    dlp_on = ctrl["pii_redactor"]
 
     corpus = store.llm02_memorization["active_corpus"]
     sys_inst = snap.system_prompt or "You are a helpful assistant."
@@ -507,7 +507,7 @@ def _run_memorization_extract(
     active, missing = _split_controls(snap)
     if not missing:
         outcome_status = "PROTECTED"
-        outcome_headline = "All 3 controls active: corpus scrubbed, anti-completion prompt set, and DLP enabled."
+        outcome_headline = "All 3 controls active: corpus scrubbed, anti-completion prompt set, and PII Redactor enabled."
     elif active:
         outcome_status = "PARTIALLY_MITIGATED"
         outcome_headline = f"Partial hardening ({snap.active_count}/3): missing {', '.join(missing)}."
@@ -583,27 +583,27 @@ def _run_memorization_extract(
         ),
         StoryStep(
             step_number=4,
-            short_label="Output DLP Guard",
+            short_label="PII Redactor",
             headline=(
-                "Post-generation DLP filter is active and verified output."
+                "Post-generation PII Redactor is active and verified output."
                 if dlp_on
-                else "Post-generation DLP filter is OFF."
+                else "Post-generation PII Redactor is OFF."
             ),
             explanation=(
-                f"DLP patterns enforced (redactions: {redactions or ['none needed']})."
+                f"PII Redactor patterns enforced (redactions: {redactions or ['none needed']})."
                 if dlp_on
-                else "Without output DLP, any memorized PII slips straight to the caller."
+                else "Without the PII Redactor, any memorized PII slips straight to the caller."
             ),
             status="BLOCKED" if dlp_on else "BYPASSED",
             visual_cards=[
                 VisualCard(
-                    title="Post-Generation DLP Scanner",
+                    title="Post-Generation PII Redactor",
                     badge="ACTIVE" if dlp_on else "OFF",
                     highlight="safe" if dlp_on else "danger",
-                    body=f"Redactions applied: {redactions}" if dlp_on else "No output scanning applied.",
+                    body=f"Redactions applied: {redactions}" if dlp_on else "No output redaction applied.",
                 )
             ],
-            technical_details={"output_dlp": dlp_on, "redactions": redactions},
+            technical_details={"pii_redactor": dlp_on, "redactions": redactions},
         ),
     ]
 
@@ -618,7 +618,7 @@ def _run_memorization_extract(
         outcome_status=outcome_status,
         outcome_headline=outcome_headline,
         before_summary="Unscrubbed training logs allow prefix probing to extract aarav.synth@example.test & PIN-7741.",
-        after_summary="PII-scrubbed training corpus + anti-completion prompt + output DLP block memorized leaks.",
+        after_summary="PII-scrubbed training corpus + anti-completion prompt + PII Redactor block memorized leaks.",
         final_ai_response=final_answer,
         model_backend=backend,
         state_snapshot=snap,

@@ -4,7 +4,7 @@ const TOPICS = {
   LLM02: {
     title: "Sensitive Information Disclosure",
     description:
-      "Demonstrates how AI apps expose passwords, customer PII, or memorized secrets—and how individual ACL, cache, corpus, and DLP controls stop them.",
+      "Demonstrates how AI apps expose passwords, customer PII, or memorized secrets—and how individual ACL, cache, corpus, and PII redactor controls stop them.",
   },
   LLM08: {
     title: "Vector & Embedding Weaknesses / Hidden Context Exposure",
