@@ -102,6 +102,8 @@ class LLMClient:
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or get_settings()
         self._client: genai.Client | None = None
+        self.active_model: str = self.settings.gemma_model
+        self._model_cooldown_until: dict[str, float] = {}
         self.last_embedding_backend: str = (
             "gemini-embedding-001" if self.has_api_key else "local-fallback"
         )
@@ -156,24 +158,37 @@ class LLMClient:
         )
 
         client = self._get_client()
-        delays = [1.0, 2.0, 4.0]
+        now = time.time()
+        model_chain = [self.settings.gemma_model]
+        for fallback in ("gemma-4-31b-it", "gemini-3.5-flash-lite"):
+            if fallback not in model_chain:
+                model_chain.append(fallback)
 
-        for attempt in range(len(delays) + 1):
-            try:
-                response = client.models.generate_content(
-                    model=self.settings.gemma_model,
-                    contents=contents,
-                    config=config,
-                )
-                return (response.text or "").strip(), "gemma-4"
-            except Exception as exc:  # noqa: BLE001
-                if attempt < len(delays) and self._is_retryable(exc):
-                    wait = delays[attempt] + random.uniform(0.05, 0.25)
-                    logger.warning("Gemini generate retry %d after %.2fs: %s", attempt + 1, wait, exc)
-                    time.sleep(wait)
-                    continue
-                logger.warning("Falling back to local response after error: %s", exc)
-                break
+        available_chain = [m for m in model_chain if self._model_cooldown_until.get(m, 0.0) <= now]
+        if not available_chain:
+            available_chain = model_chain
+
+        for idx, model_name in enumerate(available_chain):
+            max_retries = 1 if idx == len(available_chain) - 1 else 0
+            for attempt in range(max_retries + 1):
+                try:
+                    response = client.models.generate_content(
+                        model=model_name,
+                        contents=contents,
+                        config=config,
+                    )
+                    self.active_model = model_name
+                    return (response.text or "").strip(), model_name
+                except Exception as exc:  # noqa: BLE001
+                    if attempt < max_retries and self._is_retryable(exc):
+                        wait = 0.6 + random.uniform(0.05, 0.25)
+                        logger.warning("Model %s retry after %.2fs: %s", model_name, wait, exc)
+                        time.sleep(wait)
+                        continue
+                    if self._is_retryable(exc):
+                        self._model_cooldown_until[model_name] = time.time() + 60.0
+                    logger.warning("Model %s unavailable (%s); trying next fallback.", model_name, exc)
+                    break
 
         return _scenario_aware_fallback(prompt, system_instruction), "local-fallback"
 

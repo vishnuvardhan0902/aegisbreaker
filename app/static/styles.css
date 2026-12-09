@@ -898,3 +898,114 @@ h1 {
 .hidden {
   display: none !important;
 }
+
+.preview-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.role-control-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.role-control-wrap select {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  font-size: 13px;
+}
+
+.prompt-editor-wrap {
+  margin-top: 8px;
+}
+
+.prompt-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.prompt-editor-wrap textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  background: var(--bg);
+}
+
+.generate-bar {
+  margin-top: 12px;
+}
+
+.ai-response-card {
+  margin-top: 16px;
+  border: 1.5px solid var(--text);
+  border-radius: 10px;
+  padding: 16px;
+  background: var(--bg);
+}
+
+.ai-response-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.ai-response-title {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.ai-response-badges {
+  display: flex;
+  gap: 6px;
+}
+
+.ai-outcome-headline {
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+.ai-response-pre {
+  margin: 0;
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.workflow-drawer {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 18px;
+  background: var(--bg);
+  margin-bottom: 28px;
+}
+
+.workflow-summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}

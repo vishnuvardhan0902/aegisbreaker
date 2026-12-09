@@ -41,6 +41,7 @@ class ApplyControlRequest(BaseModel):
 class RunScenarioRequest(BaseModel):
     scenario_id: str
     custom_query: str | None = None
+    user_role: Literal["intern", "ops", "admin"] = "intern"
     attack_variant: Literal["tamper", "replay"] | None = "tamper"
     custom_system_prompt: str | None = None
 

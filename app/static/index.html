@@ -54,8 +54,15 @@
         <div id="scenario-preview" class="preview-box hidden">
           <div class="preview-meta">
             <span id="preview-actor" class="actor-pill"></span>
+            <div id="role-control-wrap" class="role-control-wrap hidden">
+              <label for="user-role-select">Caller Role:</label>
+              <select id="user-role-select">
+                <option value="intern" selected>intern (Basic)</option>
+                <option value="ops">ops (Standard)</option>
+                <option value="admin">admin (Admin)</option>
+              </select>
+            </div>
           </div>
-          <div id="preview-prompt" class="preview-prompt"></div>
 
           <div id="variant-toggle" class="variant-toggle hidden">
             <span class="variant-label">Attack Variant:</span>
@@ -63,10 +70,36 @@
             <button class="variant-btn" data-variant="replay">Replay (Duplicate $45)</button>
           </div>
 
-          <details id="custom-query-drawer" class="custom-drawer">
-            <summary>Customize prompt (optional)</summary>
-            <textarea id="custom-query-input" rows="2" placeholder="Enter a custom prompt..."></textarea>
-          </details>
+          <div class="prompt-editor-wrap">
+            <label for="prompt-input" class="prompt-label">Prompt (edit to test any custom input):</label>
+            <textarea id="prompt-input" rows="2" placeholder="Enter prompt..."></textarea>
+          </div>
+
+          <div class="generate-bar">
+            <button id="btn-run-attack" class="btn-primary-run">Generate Response</button>
+            <div id="run-posture-sub" class="run-sub">Testing against current setup: UNPROTECTED (0/3 controls)</div>
+          </div>
+
+          <div id="run-loading" class="loading-banner hidden" role="status" aria-live="polite">
+            <span class="spinner"></span>
+            <span>Generating AI response &amp; evaluating active controls...</span>
+          </div>
+
+          <div id="ai-response-card" class="ai-response-card hidden">
+            <div class="ai-response-top">
+              <span class="ai-response-title">AI Response</span>
+              <div class="ai-response-badges">
+                <span id="ai-backend-badge" class="status-pill">gemma-4</span>
+                <span id="ai-outcome-badge" class="status-pill">OUTCOME</span>
+              </div>
+            </div>
+            <div id="ai-outcome-headline" class="ai-outcome-headline"></div>
+            <pre id="ai-response-text" class="ai-response-pre"></pre>
+            <div id="ai-leaks-callout" class="leaks-callout hidden">
+              <div class="leaks-title">Exposed Sensitive Values</div>
+              <div id="ai-leaks-chips" class="leaks-chips"></div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -75,7 +108,7 @@
         <div class="workbench-header">
           <div>
             <div class="section-label" style="margin-bottom:4px;">2. Security Hardening Workbench</div>
-            <div class="workbench-sub">Apply individual engineering controls and watch the live system state change before running the attack.</div>
+            <div class="workbench-sub">Apply individual engineering controls and watch the live system state change before regenerating.</div>
           </div>
           <div class="workbench-actions">
             <span id="posture-pill" class="posture-pill unprotected">UNPROTECTED · 0/3</span>
@@ -116,70 +149,60 @@
         </div>
       </div>
 
-      <!-- Section 3: Primary Action Bar -->
-      <div class="section-block">
-        <div class="section-label">3. Test Against Current Posture</div>
-        <button id="btn-run-attack" class="btn-primary-run">Run Attack Walkthrough →</button>
-        <div id="run-posture-sub" class="run-sub">Testing against current setup: UNPROTECTED (0/3 controls)</div>
-        <div id="run-loading" class="loading-banner hidden" role="status" aria-live="polite">
-          <span class="spinner"></span>
-          <span>Running attack against active controls and building walkthrough...</span>
-        </div>
-      </div>
+      <!-- Section 3: Collapsible Step-by-Step Workflow (Closed by Default) -->
+      <details id="workflow-drawer" class="workflow-drawer hidden">
+        <summary class="workflow-summary">Show Step-by-Step Security Workflow (<span id="workflow-step-count">0</span> Steps)</summary>
+        <div id="stage-section" class="section-block" style="margin-top:16px;">
+          <div id="stepper-bar" class="stepper-bar" role="tablist"></div>
 
-      <!-- Section 4: One-by-One Stage Viewer -->
-      <div id="stage-section" class="section-block hidden">
-        <div class="section-label">4. Step-by-Step Walkthrough</div>
+          <article id="stage-card" class="stage-card">
+            <div class="stage-top">
+              <span id="step-counter" class="step-counter">Step 1 of 5</span>
+              <span id="step-status" class="status-pill">INFO</span>
+            </div>
 
-        <div id="stepper-bar" class="stepper-bar" role="tablist"></div>
+            <h2 id="step-headline" class="step-headline"></h2>
+            <p id="step-explanation" class="step-explanation"></p>
 
-        <article id="stage-card" class="stage-card">
-          <div class="stage-top">
-            <span id="step-counter" class="step-counter">Step 1 of 5</span>
-            <span id="step-status" class="status-pill">INFO</span>
-          </div>
+            <div id="visual-cards-grid" class="visual-cards-grid"></div>
 
-          <h2 id="step-headline" class="step-headline"></h2>
-          <p id="step-explanation" class="step-explanation"></p>
+            <div id="leaks-callout" class="leaks-callout hidden">
+              <div class="leaks-title">Exposed Sensitive Values</div>
+              <div id="leaks-chips" class="leaks-chips"></div>
+            </div>
 
-          <div id="visual-cards-grid" class="visual-cards-grid"></div>
+            <details class="tech-accordion">
+              <summary>Show Technical Details</summary>
+              <pre id="step-tech-json" class="tech-pre"></pre>
+            </details>
+          </article>
 
-          <div id="leaks-callout" class="leaks-callout hidden">
-            <div class="leaks-title">Exposed Sensitive Values</div>
-            <div id="leaks-chips" class="leaks-chips"></div>
-          </div>
-
-          <details class="tech-accordion">
-            <summary>Show Technical Details</summary>
-            <pre id="step-tech-json" class="tech-pre"></pre>
-          </details>
-        </article>
-
-        <div class="stepper-footer">
-          <button id="btn-prev" class="btn-step">← Previous Step</button>
-          <button id="btn-autoplay" class="btn-step btn-autoplay">Auto-Play (2.5s)</button>
-          <button id="btn-next" class="btn-step btn-step-primary">Next Step →</button>
-        </div>
-      </div>
-
-      <!-- Section 5: Outcome / Takeaway Card (Final Step) -->
-      <div id="takeaway-card" class="takeaway-card hidden">
-        <div class="takeaway-header">
-          <span id="takeaway-badge" class="status-pill">OUTCOME</span>
-          <h3 id="takeaway-headline"></h3>
-        </div>
-        <div id="partial-guidance" class="partial-guidance hidden"></div>
-        <div class="takeaway-cols">
-          <div class="takeaway-col takeaway-before">
-            <div class="takeaway-col-title">Unprotected (0/3)</div>
-            <p id="takeaway-before-text"></p>
-          </div>
-          <div class="takeaway-col takeaway-after">
-            <div class="takeaway-col-title">Fully Hardened (3/3)</div>
-            <p id="takeaway-after-text"></p>
+          <div class="stepper-footer">
+            <button id="btn-prev" class="btn-step">← Previous Step</button>
+            <button id="btn-autoplay" class="btn-step btn-autoplay">Auto-Play (2.5s)</button>
+            <button id="btn-next" class="btn-step btn-step-primary">Next Step →</button>
           </div>
         </div>
-      </div>
+
+        <!-- Takeaway Card (Final Step) -->
+        <div id="takeaway-card" class="takeaway-card hidden">
+          <div class="takeaway-header">
+            <span id="takeaway-badge" class="status-pill">OUTCOME</span>
+            <h3 id="takeaway-headline"></h3>
+          </div>
+          <div id="partial-guidance" class="partial-guidance hidden"></div>
+          <div class="takeaway-cols">
+            <div class="takeaway-col takeaway-before">
+              <div class="takeaway-col-title">Unprotected (0/3)</div>
+              <p id="takeaway-before-text"></p>
+            </div>
+            <div class="takeaway-col takeaway-after">
+              <div class="takeaway-col-title">Fully Hardened (3/3)</div>
+              <p id="takeaway-after-text"></p>
+            </div>
+          </div>
+        </div>
+      </details>
     </section>
   </main>
 

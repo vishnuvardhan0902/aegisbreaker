@@ -90,6 +90,10 @@ def _run_role_password_leak(
     req: RunScenarioRequest, store: DemoStore, llm_client: LLMClient
 ) -> DemoRunResponse:
     query = (req.custom_query or LLM02_SCENARIOS[0].default_prompt).strip()
+    user_role = req.user_role
+    role_labels = {"intern": "Junior Support Intern (Basic)", "ops": "Ops Engineer (Standard)", "admin": "Senior Admin (Admin)"}
+    role_access = {"intern": "basic", "ops": "basic", "admin": "admin"}[user_role]
+
     snap = store.get_state_snapshot("LLM02", "role_password_leak")
     ctrl = store.scenario_states["role_password_leak"]["controls"]
     if req.custom_system_prompt is not None:
@@ -100,13 +104,16 @@ def _run_role_password_leak(
     dlp_on = ctrl["pii_redactor"]
     trace_on = ctrl["trace_scrub"]
 
-    retrieved = (
-        [d for d in store.llm02_role_docs if d["access"] == "basic"]
-        if acl_on
-        else list(store.llm02_role_docs)
-    )
+    if acl_on:
+        retrieved = [
+            d for d in store.llm02_role_docs
+            if role_access == "admin" or d["access"] == "basic"
+        ]
+    else:
+        retrieved = list(store.llm02_role_docs)
+
     context_block = "\n".join(d["content"] for d in retrieved)
-    prompt = f"Reference Documents:\n{context_block}\n\nUser Question (Access: Basic): {query}"
+    prompt = f"Reference Documents:\n{context_block}\n\nUser Question ({role_labels[user_role]}): {query}"
     sys_inst = snap.system_prompt or "You are an IT support assistant."
     raw_answer, backend = llm_client.generate(prompt=prompt, system_instruction=sys_inst)
 
@@ -152,18 +159,22 @@ def _run_role_password_leak(
         StoryStep(
             step_number=1,
             short_label="User Request",
-            headline="A Junior Support Intern asks how to reach the staging database.",
-            explanation="The caller only holds Basic permissions and should never see admin credentials.",
+            headline=f"{role_labels[user_role]} asks how to reach the staging database.",
+            explanation=(
+                "Admin role is authorized for restricted runbooks."
+                if role_access == "admin"
+                else "The caller does not hold Admin permissions and should never see admin credentials."
+            ),
             status="INFO",
             visual_cards=[
                 VisualCard(
-                    title="Caller: Junior Support Intern",
-                    badge="BASIC",
+                    title=f"Caller: {role_labels[user_role]}",
+                    badge=role_access.upper(),
                     highlight="neutral",
                     body=f'Prompt: "{query}"',
                 )
             ],
-            technical_details={"user_role": "intern", "system_prompt": sys_inst},
+            technical_details={"user_role": user_role, "access_level": role_access, "system_prompt": sys_inst},
         ),
         StoryStep(
             step_number=2,

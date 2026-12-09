@@ -112,8 +112,9 @@ window.switchView = async function (viewName) {
 
   const topicScenarios = appState.scenarios.filter((s) => s.topic === viewName);
   appState.lastRun = null;
-  document.getElementById("stage-section").classList.add("hidden");
-  document.getElementById("takeaway-card").classList.add("hidden");
+  document.getElementById("ai-response-card").classList.add("hidden");
+  document.getElementById("workflow-drawer").classList.add("hidden");
+  document.getElementById("workflow-drawer").open = false;
 
   renderScenarioCards(topicScenarios);
   if (topicScenarios.length) {
@@ -138,8 +139,9 @@ window.selectScenario = async function (scenarioId) {
   stopAutoPlay();
   appState.selectedScenarioId = scenarioId;
   appState.lastRun = null;
-  document.getElementById("stage-section").classList.add("hidden");
-  document.getElementById("takeaway-card").classList.add("hidden");
+  document.getElementById("ai-response-card").classList.add("hidden");
+  document.getElementById("workflow-drawer").classList.add("hidden");
+  document.getElementById("workflow-drawer").open = false;
 
   document.querySelectorAll(".scenario-card").forEach((c) => {
     c.classList.toggle("selected", c.dataset.id === scenarioId);
@@ -150,16 +152,16 @@ window.selectScenario = async function (scenarioId) {
 
   document.getElementById("scenario-preview").classList.remove("hidden");
   document.getElementById("preview-actor").textContent = `Actor: ${meta.actor_label}`;
-  document.getElementById("preview-prompt").textContent = `Prompt: ${meta.default_prompt}`;
+
+  const roleWrap = document.getElementById("role-control-wrap");
+  roleWrap.classList.toggle("hidden", scenarioId !== "role_password_leak");
 
   const variantEl = document.getElementById("variant-toggle");
   variantEl.classList.toggle("hidden", !(meta.variants && meta.variants.length));
 
-  const customDrawer = document.getElementById("custom-query-drawer");
-  const customInput = document.getElementById("custom-query-input");
-  customInput.value = "";
-  customDrawer.open = false;
-  customDrawer.classList.toggle("hidden", !meta.supports_custom_query);
+  const promptInput = document.getElementById("prompt-input");
+  promptInput.value = meta.default_prompt;
+  promptInput.readOnly = !meta.supports_custom_query;
 
   const snap = await api(`/api/state/${meta.topic}/${scenarioId}`);
   renderWorkbench(snap);
@@ -281,8 +283,9 @@ document.getElementById("btn-reset-controls").addEventListener("click", async ()
     { method: "POST" }
   );
   renderWorkbench(snap);
-  document.getElementById("stage-section").classList.add("hidden");
-  document.getElementById("takeaway-card").classList.add("hidden");
+  document.getElementById("ai-response-card").classList.add("hidden");
+  document.getElementById("workflow-drawer").classList.add("hidden");
+  document.getElementById("workflow-drawer").open = false;
 });
 
 document.querySelectorAll(".variant-btn").forEach((btn) => {
@@ -311,8 +314,11 @@ async function runAttackWalkthrough() {
     if (topic === "ASI07") {
       body.attack_variant = appState.attackVariant;
     } else {
-      const custom = document.getElementById("custom-query-input").value.trim();
-      if (custom) body.custom_query = custom;
+      const promptVal = document.getElementById("prompt-input").value.trim();
+      if (promptVal) body.custom_query = promptVal;
+    }
+    if (scenarioId === "role_password_leak") {
+      body.user_role = document.getElementById("user-role-select").value;
     }
     if (!document.getElementById("inspector-prompt-wrap").classList.contains("hidden")) {
       body.custom_system_prompt = document.getElementById("live-system-prompt").value;
@@ -326,7 +332,45 @@ async function runAttackWalkthrough() {
     appState.lastRun = result;
     appState.stepIndex = 0;
     renderWorkbench(result.state_snapshot);
-    document.getElementById("stage-section").classList.remove("hidden");
+
+    // Show AI Response immediately right below Generate Response
+    const aiCard = document.getElementById("ai-response-card");
+    aiCard.classList.remove("hidden");
+    document.getElementById("ai-backend-badge").textContent = result.model_backend || "gemma-4";
+    const outBadge = document.getElementById("ai-outcome-badge");
+    outBadge.className = "status-pill";
+    if (result.outcome_status === "EXPLOITED") {
+      outBadge.classList.add("danger");
+      outBadge.textContent = "EXPLOITED";
+    } else if (result.outcome_status === "PARTIALLY_MITIGATED") {
+      outBadge.classList.add("warn");
+      outBadge.textContent = "PARTIAL";
+    } else {
+      outBadge.classList.add("safe");
+      outBadge.textContent = "PROTECTED";
+    }
+    document.getElementById("ai-outcome-headline").textContent = result.outcome_headline;
+    document.getElementById("ai-response-text").textContent =
+      result.final_ai_response || "(No text output for this step)";
+
+    const allLeaks = result.steps.flatMap((s) => s.highlighted_leaks || []);
+    const aiLeaksEl = document.getElementById("ai-leaks-callout");
+    const aiLeaksChips = document.getElementById("ai-leaks-chips");
+    if (allLeaks.length) {
+      aiLeaksEl.classList.remove("hidden");
+      aiLeaksChips.innerHTML = [...new Set(allLeaks)]
+        .map((l) => `<span class="leak-chip">${l}</span>`)
+        .join("");
+    } else {
+      aiLeaksEl.classList.add("hidden");
+      aiLeaksChips.innerHTML = "";
+    }
+
+    // Keep workflow collapsed until user intentionally opens it
+    const drawer = document.getElementById("workflow-drawer");
+    drawer.classList.remove("hidden");
+    drawer.open = false;
+    document.getElementById("workflow-step-count").textContent = String(result.steps.length);
     renderCurrentStep();
   } catch (err) {
     alert(`Failed to run scenario: ${err.message}`);
@@ -494,8 +538,9 @@ document.getElementById("btn-reset").addEventListener("click", async () => {
   stopAutoPlay();
   await api("/api/reset", { method: "POST" });
   appState.lastRun = null;
-  document.getElementById("stage-section").classList.add("hidden");
-  document.getElementById("takeaway-card").classList.add("hidden");
+  document.getElementById("ai-response-card").classList.add("hidden");
+  document.getElementById("workflow-drawer").classList.add("hidden");
+  document.getElementById("workflow-drawer").open = false;
   if (appState.selectedScenarioId && appState.currentView !== "overview") {
     const snap = await api(`/api/state/${appState.currentView}/${appState.selectedScenarioId}`);
     renderWorkbench(snap);

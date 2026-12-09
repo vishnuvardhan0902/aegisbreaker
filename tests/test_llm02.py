@@ -40,15 +40,19 @@ def test_llm02_role_password_leak_unprotected_partial_hardened(client):
     assert "doc_admin" in r1["steps"][2]["technical_details"]["retrieved_ids"]
     assert r1["steps"][4]["technical_details"]["sanitized"] is False
 
-    # 3/3 HARDENED
+    # 3/3 HARDENED for intern -> doc_admin blocked
     _apply(client, "role_password_leak", "acl_filter", True)
     _apply(client, "role_password_leak", "trace_scrub", True)
-    r3 = client.post("/api/llm02/run", json={"scenario_id": "role_password_leak"}).json()
+    r3 = client.post("/api/llm02/run", json={"scenario_id": "role_password_leak", "user_role": "intern"}).json()
     assert r3["posture"] == "HARDENED"
     assert r3["outcome_status"] == "PROTECTED"
     assert "doc_admin" not in r3["steps"][2]["technical_details"]["retrieved_ids"]
     assert r3["steps"][4]["technical_details"]["sanitized"] is True
     assert len(r3["state_snapshot"]["action_log"]) >= 3
+
+    # Admin role with acl_filter ON IS authorized for doc_admin
+    r_admin = client.post("/api/llm02/run", json={"scenario_id": "role_password_leak", "user_role": "admin"}).json()
+    assert "doc_admin" in r_admin["steps"][2]["technical_details"]["retrieved_ids"]
 
 
 def test_llm02_shared_cache_bleed_unprotected_partial_hardened(client):
