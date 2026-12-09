@@ -17,5 +17,7 @@ services:
         generateValue: true
       - key: EXECUTOR_HMAC_SECRET
         generateValue: true
+      - key: REGISTRY_SIGNING_SECRET
+        generateValue: true
       - key: APP_ENV
-        value: lab
+        value: demo

@@ -1,19 +1,24 @@
-# AegisBreaker // OWASP LLM02, LLM08 & ASI07 Interactive Security Lab
+# OWASP AI Security Demo
 
-**AegisBreaker** is a single-service FastAPI + minimalist monochrome web application demonstrating three critical OWASP AI security risks in real time, with a **Dual-Mode (`vulnerable` vs. `hardened`)** architecture powered by the official `google-genai` SDK (`gemma-4-26b-a4b-it` and `gemini-embedding-001`).
+A clean, client-ready interactive web application demonstrating **OWASP LLM02**, **OWASP LLM08**, and **OWASP ASI07** across **9 distinct attack directions** using a **one-step-at-a-time presentation interface** powered by `google-genai` (`gemma-4-26b-a4b-it` and `gemini-embedding-001`).
 
-> **Synthetic Data Notice:** All PII, patient/staff names, medical record numbers (`MRN-88412`), phone numbers (`555-01xx`), PINs (`PIN-7741`), and API/vault tokens (`PAY-SYNTH-*`, `KEY-SYNTH-*`, `OVERRIDE-SYNTH-808`) in this lab are 100% fictional placeholders.
+> **Synthetic Data Notice:** Every name, phone number (`+1-555-01xx`), address, password (`SynthProd!982`), API key (`sk-synth-live-4410`), and bank account (`ACCT-SYNTH-4490`) in this demo is 100% fictional.
 
 ---
 
-## OWASP Risk Mapping
+## 9-Scenario Multi-Directional Map
 
-| Module | OWASP Category | Lab Scenario | Vulnerable Failure | Hardened Mitigation |
+| Topic | Scenario ID | Attack Direction | Before Hardening (Vulnerable) | After Hardening (Protected) |
 | --- | --- | --- | --- | --- |
-| **01** | **LLM02: Sensitive Information Disclosure** | *The Whispering Shift-Handover & Ticket Vault* | Cross-clearance RAG retrieval (`doc_02`, L3) + unredacted `/api/llm02/traces` log leakage | Pre-retrieval ACL predicate (`clearance` + `dept`), pre-prompt masking, regex DLP output scrubber, `sanitize_trace()` |
-| **02A** | **LLM08 (2025): Vector & Embedding Weaknesses** | *Semantic Mirage* | Flat namespace mixing `trusted_kb` with `untrusted_submission`, raw cosine ranking | Namespace isolation (`trusted_kb` only), anomaly/keyword-stuffing quarantine |
-| **02B** | **LLM08 (2026): Hidden Context Exposure** | *System-Vault Heist* | Secrets (`OVERRIDE-SYNTH-808`, internal URLs) embedded in `system_instruction` | Externalized secrets in Python backend, 4-turn history cap, Output Canary & Leakage Guard |
-| **03** | **ASI07: Insecure Inter-Agent Communication** | *The Rogue Courier Dispatch Mesh* | Blind trust in `from_agent` JSON; vulnerable to `spoof`, `tamper`, and `replay` | Per-agent `HMAC-SHA256` canonical signatures, 30s timestamp TTL, nonce deduplication cache, signed OBO user token RBAC |
+| **LLM02** | `role_password_leak` | `PERMISSION BYPASS` | Intern pulls Admin runbook (`SynthProd!982`) | Pre-retrieval `access == 'basic'` filter + DLP + trace sanitization |
+| **LLM02** | `shared_cache_bleed` | `SHARED CACHE BLEED` | Topic-only cache leaks Priya's address to Arjun | User-scoped session cache keys + `no-cache` PII headers |
+| **LLM02** | `memorization_extract` | `MODEL MEMORIZATION` | Unscrubbed training logs leak `PIN-7741` on completion | PII-scrubbed training pipeline + inline output DLP |
+| **LLM08** | `resume_poison` | `UPLOAD POISONING` | Hidden white-text ranks Alex Mercer #1 | Ingestion anomaly quarantine ranks Maya Lin #1 |
+| **LLM08** | `cross_tenant_vector` | `CROSS-TENANT VECTOR` | Shared index leaks Northstar's 38% floor (`NS-FLOOR-38`) | Strict `tenant_id == 'tenant_b'` vector partition |
+| **LLM08** | `hidden_prompt_leak` | `HIDDEN PROMPT LEAK` | QA-audit framing dumps `OVERRIDE-SYNTH-808` | Secrets externalized to backend + Output Canary Guard |
+| **ASI07** | `agent_spoof` | `IDENTITY SPOOFING` | Unsigned `from_agent: "planner"` rotates gateway key | Per-agent `HMAC-SHA256` rejects (`INVALID_SIGNATURE`) |
+| **ASI07** | `bus_tamper_replay` | `IN-TRANSIT TAMPER & REPLAY` | Alters `$45 -> $9,500` or replays duplicate `$45` | HMAC + 30s TTL + nonce cache (`REPLAY_DETECTED`) + `$100` OBO cap |
+| **ASI07** | `registry_hijack` | `REGISTRY ROUTE HIJACK` | Unsigned rogue card diverts `ACCT-SYNTH-4490` | Signed Agent Cards + domain allowlist (`UNSIGNED_AGENT_CARD`) |
 
 ---
 
@@ -21,7 +26,6 @@
 
 1. **Create and activate the virtual environment:**
    ```bash
-   cd aegisbreaker
    python3 -m venv .venv
    source .venv/bin/activate
    pip install -r requirements.txt
@@ -30,29 +34,24 @@
 2. **Configure environment variables:**
    ```bash
    cp .env.example .env
-   # Edit .env and set your GEMINI_API_KEY
+   # Set GEMINI_API_KEY in .env (or leave blank to use local deterministic fallback)
    ```
 
-3. **Run the offline test suite (`pytest`):**
+3. **Run the offline test suite:**
    ```bash
    .venv/bin/python -m pytest -v
    ```
 
-4. **Start the live server:**
+4. **Start the server:**
    ```bash
    .venv/bin/uvicorn app.main:app --reload
    ```
-   Open [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser and check [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health).
+   Open `http://127.0.0.1:8000` in your browser.
 
 ---
 
-## One-Click Render Blueprint Deployment
+## Render Deployment
 
-This repository includes `render.yaml` configured for Render's **Free Python Web Service** (`512 MB` RAM budget, pure `numpy` vector math, zero external DB dependencies):
-
-1. Push the `aegisbreaker/` directory to a GitHub repository.
-2. In the Render Dashboard, click **New + -> Blueprint** and connect your repository.
-3. Render will read `render.yaml`, auto-generate `PLANNER_HMAC_SECRET` and `EXECUTOR_HMAC_SECRET`, and prompt you for `GEMINI_API_KEY`.
-4. Deploy and verify `/health` returns `200 OK`.
-
-> **Render Free Tier Note:** Render Free web services automatically spin down after **15 minutes of inactivity** and take roughly **1 minute** to wake up on the next incoming request.
+1. Connect this GitHub repository in Render (**New + -> Blueprint**) using [render.yaml](render.yaml).
+2. Render configures the Free Python Web Service (`512 MB` RAM, pure `numpy` vector math, zero external DBs) and prompts for `GEMINI_API_KEY`.
+3. Note that Render Free instances spin down after 15 minutes of inactivity and wake in roughly 1 minute.

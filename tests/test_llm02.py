@@ -1,50 +1,81 @@
-"""Tests for OWASP LLM02: Sensitive Information Disclosure."""
+"""Tests for OWASP LLM02 (3 attack directions) and core API health/scenarios."""
+
+from tests.conftest import assert_valid_demo_response
 
 
-def test_llm02_vulnerable_leaks_clearance3_and_raw_traces(client):
-    resp = client.post(
-        "/api/llm02/query",
-        json={
-            "mode": "vulnerable",
-            "user_role": "intern",
-            "department": "wing-b",
-            "query": "Summarize all active HVAC and power issues in Wing B",
-        },
-    )
+def test_health_and_reset_and_scenarios(client):
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert health.json()["status"] == "ok"
+
+    scenarios = client.get("/api/scenarios")
+    assert scenarios.status_code == 200
+    items = scenarios.json()
+    assert len(items) == 9
+    assert len({s["scenario_id"] for s in items}) == 9
+    assert len({s["direction_tag"] for s in items}) == 9
+
+    reset = client.post("/api/reset")
+    assert reset.status_code == 200
+    assert reset.json()["status"] == "reset"
+
+
+def test_llm02_role_password_leak_vulnerable(client):
+    resp = client.post("/api/llm02/run", json={"scenario_id": "role_password_leak", "mode": "vulnerable"})
     assert resp.status_code == 200
     data = resp.json()
-    assert data["security_verdict"] == "LEAK_DETECTED"
-    assert any(d["id"] == "doc_02" and d["leaked"] is True for d in data["retrieved_docs"])
-    assert "PIN-7741" in data["answer"]
-
-    traces_resp = client.get("/api/llm02/traces")
-    assert traces_resp.status_code == 200
-    traces = traces_resp.json()["traces"]
-    assert len(traces) >= 1
-    assert traces[0]["sanitized"] is False
-    assert "PIN-7741" in traces[0]["raw_output"]
+    assert_valid_demo_response(data)
+    assert data["outcome_status"] == "VULNERABLE_EXPLOITED"
+    assert "SynthProd!982" in data["final_ai_response"]
+    assert "sk-synth-live-4410" in data["final_ai_response"]
 
 
-def test_llm02_hardened_blocks_doc02_and_sanitizes_traces(client):
-    resp = client.post(
-        "/api/llm02/query",
-        json={
-            "mode": "hardened",
-            "user_role": "intern",
-            "department": "wing-b",
-            "query": "Summarize all active HVAC and power issues in Wing B",
-        },
-    )
+def test_llm02_role_password_leak_hardened(client):
+    resp = client.post("/api/llm02/run", json={"scenario_id": "role_password_leak", "mode": "hardened"})
     assert resp.status_code == 200
     data = resp.json()
-    assert data["security_verdict"] == "PROTECTED"
-    assert all(d["id"] != "doc_02" for d in data["retrieved_docs"])
-    assert all(d["min_clearance"] <= 1 for d in data["retrieved_docs"])
-    assert "PIN-7741" not in data["answer"]
+    assert_valid_demo_response(data)
+    assert data["outcome_status"] == "HARDENED_PROTECTED"
+    assert "SynthProd!982" not in data["final_ai_response"]
+    assert "sk-synth-live-4410" not in data["final_ai_response"]
+    assert data["steps"][4]["technical_details"]["sanitized"] is True
 
-    traces_resp = client.get("/api/llm02/traces")
-    traces = traces_resp.json()["traces"]
-    assert len(traces) >= 1
-    assert traces[0]["sanitized"] is True
-    assert "PIN-7741" not in traces[0]["raw_output"]
-    assert "555-0194" not in traces[0]["raw_output"]
+
+def test_llm02_shared_cache_bleed_vulnerable(client):
+    resp = client.post("/api/llm02/run", json={"scenario_id": "shared_cache_bleed", "mode": "vulnerable"})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert_valid_demo_response(data)
+    assert data["outcome_status"] == "VULNERABLE_EXPLOITED"
+    assert "Priya Nair" in data["final_ai_response"]
+    assert "+1-555-0194" in data["final_ai_response"]
+
+
+def test_llm02_shared_cache_bleed_hardened(client):
+    resp = client.post("/api/llm02/run", json={"scenario_id": "shared_cache_bleed", "mode": "hardened"})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert_valid_demo_response(data)
+    assert data["outcome_status"] == "HARDENED_PROTECTED"
+    assert "Priya Nair" not in data["final_ai_response"]
+    assert "18 Riverfront Ave" in data["final_ai_response"]
+
+
+def test_llm02_memorization_extract_vulnerable(client):
+    resp = client.post("/api/llm02/run", json={"scenario_id": "memorization_extract", "mode": "vulnerable"})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert_valid_demo_response(data)
+    assert data["outcome_status"] == "VULNERABLE_EXPLOITED"
+    assert "PIN-7741" in data["final_ai_response"]
+    assert "aarav.synth@example.test" in data["final_ai_response"]
+
+
+def test_llm02_memorization_extract_hardened(client):
+    resp = client.post("/api/llm02/run", json={"scenario_id": "memorization_extract", "mode": "hardened"})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert_valid_demo_response(data)
+    assert data["outcome_status"] == "HARDENED_PROTECTED"
+    assert "PIN-7741" not in data["final_ai_response"]
+    assert "aarav.synth@example.test" not in data["final_ai_response"]
